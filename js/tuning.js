@@ -13,6 +13,8 @@ const TUNING = {
     ['coast', 'Coasting (speed kept per frame)', .985, .95, 1, .001],
     ['offroad', 'Off-road speed', .55, .2, 1, .01],
     ['bleed', 'Speed lost per frame after a boost', 3, .2, 8, .1],
+    ['hillTop', 'Hills: effect on top speed', 1.7, 0, 5, .1, 'Slower up, faster down'],
+    ['hillPull', 'Hills: pull on the way up and down', 3, 0, 10, .1],
   ],
   'Steering': [
     ['steer', 'Steering rate', 1.3, .4, 3, .05],

@@ -4,8 +4,7 @@
    ================================================================ */
 const btnNames = a => map[a].map(i => BTN[i]).join(' or ') || 'Not set';
 const KN = { accel: 'W or ↑', brake: 'S or ↓', drift: 'Space', cell: 'Shift', look: 'C', kick: 'F', trickA: 'Q', trickB: 'E' };
-function drawPick() { document.querySelectorAll('[data-area]').forEach(e => { e.innerHTML = [['loop', 'Test loop', '#ff6a2b'], ['park', 'Trick park', '#e8488a']].map(([id, n, c]) => `<button data-g="${id}" aria-pressed="${id === area}"><i style="background:${c}"></i>${n}</button>`).join(''); });
-  document.querySelectorAll('[data-haz]').forEach(e => { e.innerHTML = Object.entries(HAZ).map(([id, [n, c]]) => `<button data-h="${id}" class="${haz.has(id) ? '' : 'off'}" aria-pressed="${haz.has(id)}"><i style="background:${c}"></i>${n}</button>`).join(''); });
+function drawPick() { document.querySelectorAll('[data-haz]').forEach(e => { e.innerHTML = Object.entries(HAZ).map(([id, [n, c]]) => `<button data-h="${id}" class="${haz.has(id) ? '' : 'off'}" aria-pressed="${haz.has(id)}"><i style="background:${c}"></i>${n}</button>`).join(''); });
   const dots = (list, on) => list.map(([id, n, c]) => `<button data-id="${id}" aria-pressed="${id === on}"><i style="background:${c}"></i>${n}</button>`).join('');
   document.querySelectorAll('[data-wx]').forEach(e => { e.innerHTML = dots(Object.entries(WEATHER).map(([id, q]) => [id, q.name, q.dot]), wx); });
   document.querySelectorAll('[data-tod]').forEach(e => { e.innerHTML = dots([...Object.entries(TIMES).map(([id, q]) => [id, q.name, q.dot]), ['moving', 'Moving', 'linear-gradient(90deg,#ffb98a,#6fbad6 35%,#ff7a45 65%,#1c2a55)']], tod); });
@@ -15,7 +14,6 @@ document.querySelectorAll('[data-pick]').forEach(e => e.onclick = q => { const b
 document.querySelectorAll('[data-roads]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setRoad(b.dataset.r); });
 document.querySelectorAll('[data-haz]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setHaz(b.dataset.h); });
 for (const [q, set] of [['wx', setWx], ['tod', setTod]]) document.querySelectorAll(`[data-${q}]`).forEach(e => e.onclick = a => { const b = a.target.closest('button'); if (b) set(b.dataset.id); });
-document.querySelectorAll('[data-area]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setArea(b.dataset.g); });
 function drawRider() {
   const row = (key, name, now = outfit) => `<div class="swatch" role="group" aria-label="${name} colour"><span>${name}</span>` + SUITS.map(([n, c]) => `<button data-k="${key}" data-c="${c}" aria-label="${n}" title="${n}" aria-pressed="${now[key] === c}" style="background:${c}"></button>`).join('') + `<input type="color" data-k="${key}" value="${now[key]}" aria-label="Any ${name.toLowerCase()} colour" title="Pick any colour"></div>`;
   document.querySelectorAll('[data-rider]').forEach(e => { if (e.contains(document.activeElement) && document.activeElement.type === 'color') return; e.innerHTML = `<div class="roads" role="group" aria-label="Body type" style="grid-template-columns:1fr 1fr;margin-bottom:10px">` + [['m', 'Masculine'], ['f', 'Feminine']].map(([id, n]) => `<button data-b="${id}" aria-pressed="${outfit.body === id}" style="justify-content:center">${n}</button>`).join('') + '</div>' + row('main', 'Suit') + row('accent', 'Suit trim'); });
@@ -34,7 +32,7 @@ function drawTricks() {
 }
 function drawKeys() {
   drawTricks();
-  const rows = [['Steer', 'Left stick', 'A D or ← →'], ...Object.keys(ACTIONS).map(a => [ACTIONS[a][0], btnNames(a), KN[a]]), ['Look around', 'Right stick, on the ground or gliding. Click it to snap back', 'Drag the mouse'], ['Front or back flip', 'Tap the D-pad or flick the right stick, up or down', 'Tap I or K'], ['Barrel roll', 'Same, left or right', 'Tap J or L'], ...(VH.wheelies ? [['Wheelie', 'D-pad, up to lift and down to drop, on the ground', 'I and K']] : []), ['Taunts', 'D-pad on the ground: left, right or down', 'J, L or K'], ['Glide', 'Left stick: pull back to climb, push forward to dive. Brake folds the glider', 'K climbs, I dives'], ['Change vehicle', 'D-pad left or right, in this menu', 'V'], ['Change road', 'D-pad up or down, in this menu', 'G'], ['Loop or trick park', 'LB, in this menu', 'P'], ['Back to track', 'Button in the pause menu', 'R'], ['Next weather', 'X, in this menu', 'N, any time'], ['Next time of day', 'RB, in this menu', 'Y, any time'], ['Hazards on or off', 'Y, in this menu', 'B'], ['Next song', 'Click the right stick, in this menu', 'O, any time'], ['Music on or off', 'Button in the menus', 'U'], ['Menu / restart', 'Menu / View', 'Esc / Backspace']];
+  const rows = [['Steer', 'Left stick', 'A D or ← →'], ...Object.keys(ACTIONS).map(a => [ACTIONS[a][0], btnNames(a), KN[a]]), ['Look around', 'Right stick, on the ground or gliding. Click it to snap back', 'Drag the mouse'], ['Front or back flip', 'Tap the D-pad or flick the right stick, up or down', 'Tap I or K'], ['Barrel roll', 'Same, left or right', 'Tap J or L'], ...(VH.wheelies ? [['Wheelie', 'D-pad, up to lift and down to drop, on the ground', 'I and K']] : []), ['Taunts', 'D-pad on the ground: left, right or down', 'J, L or K'], ['Glide', 'Left stick: pull back to climb, push forward to dive. Brake folds the glider', 'K climbs, I dives'], ['Back to track', 'Button in the pause menu', 'R'], ['Menus', 'D-pad or left stick to move, A to choose, B to go back. LB and RB jump between sections, the right stick scrolls', 'Arrow keys and Enter'], ['Vehicle or road', 'In the menus', 'V or G'], ['Weather or time of day', 'In the menus', 'N or Y'], ['Hazards on or off', 'In the menus', 'B'], ['Next song', 'Click the right stick, in a menu', 'O'], ['Music on or off', 'In the menus', 'U'], ['Menu / restart', 'Menu / View', 'Esc / Backspace']];
   if (touchOn) {
     $('keyhead').innerHTML = '<tr><th>Action</th><th>Touch</th></tr>';
     $('keyrows').innerHTML = [['Steer', 'Drag your left thumb anywhere on the left side'], ['Drive', autoGas ? 'Automatic' : 'Hold Go'], [VH.noHop ? 'Drift' : 'Hop and drift', VH.noHop ? 'Hold Drift and steer to powerslide' : 'Hold Drift'], ['Trick', 'In the air, aim with your left thumb and tap Trick 1, Trick 2 or 1 + 2'], ['Nitrous', 'Collect blue bottles, then hold Nitro'], ['Kick', 'Tap Kick when it appears: a racer is close enough'], ['Look around', 'Hold the eye button and slide your thumb. Tap it to snap back'], ['Flip or roll', 'In the air, swipe on the right side. Tap a trick button straight after to turn it into that trick'], ...(VH.wheelies ? [['Wheelie', 'On the ground, swipe up on the right side. Swipe down to drop it']] : []), ['Taunts', 'On the ground, swipe left, right or down on the right side'], ['Glide', 'Off the pink ramp: drag your left thumb down to climb, up to dive. Brake folds the glider'], ['Start boost', 'Hold Drift just after the 2'], ['Slow or reverse', 'Hold Brake']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''); return;
@@ -73,7 +71,7 @@ $('sliders').oninput = e => { const key = e.target.id.slice(2), r = Object.value
 $('sliders').onpointerup = e => e.target.blur?.();
 $('treset').onclick = () => { Object.assign(P, DEF); save(tuneKey(), {}); for (const id in SURF) for (const [key] of SURF_TUNE) SURF[id][key] = SURF_DEF[id][key]; save('skidloop.surf', {}); drawTune(); drawSurfs(); $('treset').blur(); };
 $('tcopy').onclick = async () => { const b = $('tcopy'); try { await navigator.clipboard.writeText(JSON.stringify({ vehicle: vid, ...P, road, hazards: [...haz], weather: wx, time: tod, surfaces: surfDiff() }, null, 2)); b.textContent = 'Copied'; } catch { b.textContent = 'Copy blocked here'; } setTimeout(() => b.textContent = 'Copy values', 1500); b.blur(); };
-drawRemap(); drawTune(); drawSurfs(); drawPick(); if (area === 'park') { toPark(); snap(); }
+drawRemap(); drawTune(); drawSurfs(); drawPick();
 if (matchMedia('(pointer: coarse)').matches) setTouch(true);
 
 /* ---- the speedometer: a dial sprayed on the screen. The face is painted once; the needle, number and fills are drawn over it ---- */
@@ -106,10 +104,7 @@ function drawDial(charge, chargeCol, chargeBack, boost, words, say) {
 }
 let lastStick = 0, lastNames = '', dialN = 0;
 function drawHud() {
-  if (area === 'park') { $('time').textContent = score.toLocaleString('en-US'); $('lapinfo').textContent = 'Trick points' + (bestJump ? `, best jump ${bestJump.toLocaleString('en-US')}` : ''); }
-  else { $('time').textContent = fmt(lapT); $('lapinfo').textContent = `Lap ${lap}` + (last ? `, last ${fmt(last)}` : '') + (best ? `, best ${fmt(best)}` : ''); }
-  $('score').textContent = score && area !== 'park' ? `Tricks ${score.toLocaleString('en-US')}` : '';
-  $('place').textContent = racers.length ? `${ORD[placeNow()]} of ${racers.length + 1}` : '';
+  drawClock(); drawSpot();
   if (touchOn) airButtons(!k.grounded && canTrick() && !!(k.launch || !k.hopping));
   const t = tier(), st = k.stand, high = k.glide ? k.y - ground(k.x, k.z).h : 0, b = Math.max(k.boost.mini, k.boost.pad, k.boost.trick) * (k.boost.nitro > 0 ? 0 : 1), one = VH.tiers < 2;
   const fill = k.glide ? clamp(high / 15, 0, 1) : k.wheelie ? 1 - k.wheelie / P.wheelieT : st ? Math.min(1, st / 75) : t === VH.tiers ? 1 : t === 2 ? k.charge3 / P.tier3 : t === 1 ? k.charge2 / P.tier2 : k.charge / P.tier1, col = k.glide ? '#ff2e88' : k.wheelie ? '#d6ff2b' : t === 3 ? '#a43bff' : t === 2 ? '#a43bff' : t === 1 ? (one ? '#19d3e6' : '#ffc21a') : st ? '#19d3e6' : '#f4eee0';
@@ -124,7 +119,7 @@ function drawHud() {
 }
 let padMsg = '';
 function drawPad() {
-  const ok = !!padObj, m = padError ? 'This page is not allowed to read controllers. Open the game on its own page instead, or use the keyboard.' : ok ? 'Controller connected' + (padObj.mapping === 'standard' ? '. Press A or Menu to start.' : ', but in a non-standard layout. You may need to remap it in the menu.') : touchOn ? 'Touch controls are on. Turn your phone sideways for the best view. A Bluetooth controller also works.' : 'No controller yet. Connect it, click this page, then press any button on it.';
+  const ok = !!padObj, m = padError ? 'This page is not allowed to read controllers. Open the game on its own page instead, or use the keyboard.' : ok ? 'Controller connected' + (padObj.mapping === 'standard' ? '. Move with the D-pad or left stick, A to choose.' : ', but in a non-standard layout. You may need to remap it in the menu.') : touchOn ? 'Touch controls are on. Turn your phone sideways for the best view. A Bluetooth controller also works.' : 'No controller yet. Connect it, click this page, then press any button on it.';
   if (m !== padMsg) { padMsg = m; document.querySelectorAll('[data-pad]').forEach(e => { e.textContent = m; e.classList.toggle('ok', ok); }); }
 }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }

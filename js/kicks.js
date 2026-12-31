@@ -66,7 +66,7 @@ const TWO = { bike: 1, pit: 1 };
 function stepDown() {
   const d = k.down; d.t++; d.px = d.x; d.py = d.y; d.pz = d.z; d.pang = d.ang; d.pyaw = d.yaw; d.ptip = d.tip;
   const g = ground(d.x + d.vx, d.z + d.vz), low = g.h + .17, sp = Math.hypot(d.vx, d.vz); d.vy -= .0044; d.y += d.vy; if (d.t > 9) { d.vx *= .974; d.vz *= .974; }
-  if (Math.abs(g.l) > WALL - .5 || (g.h - d.y > .5 && !g.pipe)) { d.vx *= -.25; d.vz *= -.25; } else { d.x += d.vx; d.z += d.vz; }
+  if (g.l > WALL - .5 || g.l < .5 - inWall(g.s) || (g.h - d.y > .5 && !g.pipe)) { d.vx *= -.25; d.vz *= -.25; } else { d.x += d.vx; d.z += d.vz; }
   if (d.y <= low) {
     if (d.vy < -.02 && !g.pit) { for (let i = 0; i < 5; i++) puff(d.x + Math.random() - .5, low, d.z + Math.random() - .5, surfDust(g.surf), .9); heard(d, (v, pan) => { const f = clamp(-d.vy / .06, .3, 1); hitShot('thud' + (d.t & 1), 1.05 * f * v, .92 + Math.random() * .16, 0, pan); if (!d.said && f > .5 && Math.random() < .6) { d.said = true; const w = voiceOf(k); grunt(w.body, .6 * v, w.pitch * .95, .03, pan); } if (k === me) { rumble(120, .7 * f, .4); if (HIT.t > .5 && !calm) Object.assign(HIT, { t: .12, hold: 0, len: 0, amp: .4 * f, x: 0, z: 0 }); } }); }
     d.y = low; d.vy = d.vy < -.022 ? d.vy * -.38 : 0; d.vx *= .9; d.vz *= .9; if (sp > .12 && d.t % 4 === 0) puff(d.x, low, d.z, surfDust(g.surf), .7);
@@ -85,8 +85,8 @@ function stepDown() {
 const surfDust = s => ({ grass: 0x9fb866, sand: 0xe6c68c, mud: 0x6b4527, snow: 0xffffff, ice: 0xe6f8ff, shallow: 0xd6f0f7, mat: 0xc9ab80 })[s] || 0xe0dacd;
 const coasting = () => ({ ...IDLE, stick: Math.sin(k.down.t * .07) * .12 + k.down.sd * -.05 });      // nobody is holding the bars
 function remount() {
-  const nos = k.nos, s = k.s, l = k.l, keep = k.npc, park = nearPark(k.x, k.z) ? parkLocate(k.x, k.z).a : null;
-  if (park !== null && Math.abs(l) > HALF + 12) toPark(park); else { const l1 = clamp(l, -8, 8), p = place(s, l1), g = ground(p.x, p.z); resetKart(s, g.pit || g.zone || g.feat ? clearSpot(s) : l1); }
+  const nos = k.nos, s = k.s, l = k.l, keep = k.npc;
+  { const l1 = clamp(l, -8, 8), p = place(s, l1), g = ground(p.x, p.z); resetKart(s, g.pit || g.zone || g.feat ? clearSpot(s) : l1); }
   k.npc = keep; k.nos = nos; k.guard = 50; k.safe2 = KICK.safe; k.kickWait = 0; if (!quiet) snapCam(); for (let i = 0; i < 6; i++) puff(k.x + Math.random() - .5, k.y + .4, k.z + Math.random() - .5, 0xf2ece0, 1.1);
 }
 /* ---- drawing a rider who is not on anything ---- */

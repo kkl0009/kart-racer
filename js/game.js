@@ -6,35 +6,27 @@ let mixedLap = false, mode = 'title', resumeTo = 'race', count = 0, rev = 0, fra
 const camS = { x: 0, y: 0, z: 0, yaw: 0, lx: 0, ly: 0, lz: 0, fov: P.fov, ky: 0, back: 0, oy: 0, op: 0 }; let camIdle = 0;
 const GATES = 8;
 function snapCam() { camS.oy = camS.op = 0; camS.yaw = k.yaw; camS.ky = k.y; }
-/* where you drive: the test loop, or round the trick park */
-let area = load('skidloop.area', 'loop') === 'park' ? 'park' : 'loop', bestJump = 0;
-const jumpKey = () => 'skidloop.jump.' + vid;
-function toPark(a = PARK.len - 78) {
-  const p = parkAt(a, 0), q = parkLocate(p.x, p.z); resetKart(); Object.assign(k, { x: p.x, y: 0, z: p.z, yaw: Math.atan2(q.tx, q.tz) }); k.dir = k.yaw; const g = ground(k.x, k.z); k.s = g.s; k.l = g.l; k.surf = g.surf; snapCam();
-}
-function setArea(id) { if (id === area) return; area = id; save('skidloop.area', id); drawPick(); if (mode === 'title') { area === 'park' ? toPark() : resetKart(); snapCam(); snap(); } else restart(); }
 function restart() {
-  bestJump = load(jumpKey(), 0) || 0; mixedLap = false;
+  mixedLap = false;
   k.nos = 0; for (const b of BOTTLES) b.back = 0;
-  if (area === 'park') { score = 0; toPark(); fieldRacers(); lapT = 0; lap = 1; gate = 0; last = null; $('big').textContent = ''; clearTracks(); setMode('race'); note('Trick park', '#ff9fc4'); return; }
-  score = 0; resetKart(); snapCam(); gridRacers(); count = 200; rev = 0; lapT = 0; lap = 1; gate = 0; last = null; setMode('count'); }
+  score = 0; gridMe(); snapCam(); gridRacers(); count = 200; rev = 0; lapT = 0; lap = 1; gate = 0; last = null; setMode('count'); }
 function setVehicle(id) {
   if (id === vid || !VEHICLES[id]) return;
   vid = id; VH = VEHICLES[id]; save('skidloop.vehicle', id); loadParams(); showModel(); best = load(bestKey(), null); drawTune(); drawPick(); drawKeys(); drawRider(); worn = dressed();
-  if (mode === 'title') area === 'park' ? toPark() : resetKart(); else restart();
+  if (mode === 'title') resetKart(); else restart();
   snapCam(); snap();
 }
 function setRoad(id) {
   if (id === road || (id !== 'mixed' && !SURF[id])) return;
   road = id; save('skidloop.road', id); buildRoad(); clearTracks(); best = load(bestKey(), null); drawPick();
-  if (mode === 'title') area === 'park' ? toPark() : resetKart(); else restart();
+  if (mode === 'title') resetKart(); else restart();
   snapCam(); snap();
 }
 function setHaz(id) {                                      // one hazard, or 'all'
   if (id === 'all') { const l = ['oil', 'pits', 'water', 'lava'], any = l.some(q => haz.has(q)); l.forEach(q => any ? haz.delete(q) : haz.add(q)); }
   else haz.has(id) ? haz.delete(id) : haz.add(id);
   save('skidloop.haz', [...haz]); pickHazards(); checkBottles(); buildHazards(); buildRoad(); clearTracks(); best = load(bestKey(), null); drawPick();
-  if (mode === 'title') area === 'park' ? toPark() : resetKart(); else restart();
+  if (mode === 'title') resetKart(); else restart();
   snapCam(); snap();
 }
 const next = (list, q) => list[(list.indexOf(q) + 1) % list.length];
@@ -47,8 +39,7 @@ function setTod(id = next([...Object.keys(TIMES), 'moving'], tod)) {
 function cycleRoad(d) { const l = ['mixed', ...Object.keys(SURF)]; setRoad(l[(l.indexOf(road) + d + l.length) % l.length]); }
 function cycle(d) { const l = Object.keys(VEHICLES); setVehicle(l[(l.indexOf(vid) + d + l.length) % l.length]); }
 function recover() {
-  if (nearPark(k.x, k.z)) { let a = parkLocate(k.x, k.z).a; for (let i = 0; i < 12; i++) { const p = parkAt(a, 0), q = parkAt(a + 14, 0); if (!ground(p.x, p.z).feat && !ground(q.x, q.z).feat) break; a -= 5; } toPark(a); }
-  else resetKart(k.s, 0);
+  resetKart(k.s, 0);
   snapCam();
 }
 function setMode(m) {
@@ -66,14 +57,10 @@ function startResult(h) { return h > 116 ? 'burn' : h >= 100 ? 70 : h >= 88 ? 55
 
 function tick(inp) {
   frame++; if (mode !== 'pause') stepActs(inp); if (inp.songHit && (mode === 'title' || mode === 'pause')) { nextSong(); return; }
-  if ((mode === 'title' || mode === 'pause') && (inp.trick === 'left' || inp.trick === 'right')) { cycle(inp.trick === 'left' ? -1 : 1); return; }
-  if ((mode === 'title' || mode === 'pause') && (inp.trick === 'up' || inp.trick === 'down')) { cycleRoad(inp.trick === 'up' ? -1 : 1); return; }
-  if ((mode === 'title' || mode === 'pause') && (inp.lookHit || inp.hazHit || inp.skyHit)) { inp.lookHit ? setWx() : inp.skyHit ? setTod() : setHaz('all'); return; }
-  if ((mode === 'title' || mode === 'pause') && inp.cellHit) { setArea(area === 'park' ? 'loop' : 'park'); return; }
   if (mode === 'title') { if (inp.confirm) { wakeAudio(); restart(); } return; }
   if (inp.menu) { setMode(mode === 'pause' ? resumeTo : 'pause'); return; }
-  if (inp.again) { restart(); return; }
   if (mode === 'pause') return;
+  if (inp.again) { restart(); return; }
   if (mode === 'count') {
     count--; const n = Math.ceil(count / 60), big = $('big');
     rev = inp.accel ? rev + 1 : 0;

@@ -34,7 +34,7 @@ const S = [];                       // samples about 1 m apart
   line(...START);
 }
 const N = S.length, at = i => S[((Math.round(i) % N) + N) % N];
-const HILL = 6;
+const HILL = 9;
 S.forEach((p, i) => { p.y = HILL * (smooth((i - mark.B0) / (mark.D0 - mark.B0)) - smooth((i - mark.E1 + 8) / (mark.F0 - mark.E1 + 4))); });
 
 const FEATURES = [
@@ -55,12 +55,13 @@ function surfAt(s) { if (road !== 'mixed') return road; for (let i = MIXED.lengt
 /* Hazard zones. On the road they sit at s, l (along, across) with half sizes rs, rl;
    on the infield at x, z with rx, rz. Pits are straight-sided boxes in the road. */
 const PITS = [{ s: 140, len: 56, l: 4, w: 3.2 }, { s: 1052, len: 30, l: 0, w: 6.5 }, { s: 1385, len: 14, l: 4, w: 3 }];
+const infield = (type, at0, l0, rs, rl, p) => { const q = at(at0); return { type, x: q.x - q.tz * l0, z: q.z + q.tx * l0, rs, rl, p, at: at0, l0 }; };      // beside a straight, on the left
 const ZONES = [
   ...[[212, -5], [268, 3.5], [530, -4], [760, 3], [1100, 8], [1412, -5], [1612, 2]].map(([s, l], i) => ({ type: 'oil', s, l, rs: 2.9, rl: 2.2, p: i * 1.7 })),
   { type: 'shallow', s: 1160, l: 0, rs: 19, rl: 9.6, p: 1 },
-  { type: 'deep', x: -35, z: -125, rs: 24, rl: 19, p: 2 }, { type: 'deep', x: 198, z: -50, rs: 21, rl: 14, p: 4 },
+  infield('deep', 88, -29, 20, 12, 2), infield('deep', 1178, -29, 18, 12, 4),
   { type: 'lava', s: 1470, l: -6.5, rs: 13, rl: 4.2, p: .5 }, { type: 'lava', s: 1568, l: 6, rs: 7, rl: 4.2, p: 3 },
-  { type: 'lava', x: -28, z: -46, rs: 20, rl: 11, p: 5 },
+  infield('lava', 1578, -29, 18, 11.5, 5),
 ];
 const NEEDS = { oil: 'oil', shallow: 'water', deep: 'water', lava: 'lava' };
 let pits = [], zones = [];
@@ -79,28 +80,10 @@ const level = z => z.type === 'deep' ? POND : z.type === 'shallow' ? roadY(z.s) 
 
 const PROPS = [];   // solid round things on the infield: {x,z,r,h}
 
-/* Trick park: a paved ring on the infield, made of two straights and two bends.
-   a = distance round the ring, o = offset from its middle (+ is right, the outside). */
-const PARK = { x0: -225, x1: -125, z: -112, R: 52, W: 9 }; PARK.len = 2 * (PARK.x1 - PARK.x0) + 2 * Math.PI * PARK.R;
-const JUMPS = [
-  { type: 'ramp', park: true, s: 4, len: 16, l: -4.5, w: 4, h: 4.6, big: true },      // big air on the left
-  { type: 'ramp', park: true, s: 4, len: 10, l: 4.5, w: 4, h: 2.4 },                   // medium on the right
-  ...[267, 314].map(s => ({ type: 'ramp', park: true, s, len: 8, l: 0, w: 6.5, h: 1.5 })),           // two in a row, with room to land between
-];
-function parkLocate(x, z) {
-  const { x0, x1, R } = PARK, L = x1 - x0, dz = z - PARK.z, dx = x > x1 ? x - x1 : x < x0 ? x - x0 : 0, d = Math.hypot(dx, dz) || 1e-6, nx = dx / d, nz = dz / d, arc = Math.PI * R;
-  const a = dx > 0 ? L + R * (Math.PI / 2 - Math.atan2(dz, dx)) : dx < 0 ? 2 * L + arc + R * (((-Math.PI / 2 - Math.atan2(dz, dx)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)) : dz > 0 ? x - x0 : L + arc + (x1 - x);
-  return { a, o: d - R, tx: nz, tz: -nx };
-}
-function parkAt(a, o, y = 0) {
-  const { x0, x1, R, z, len } = PARK, L = x1 - x0, arc = Math.PI * R; a = ((a % len) + len) % len;
-  if (a < L) return V(x0 + a, y, z + R + o);
-  if (a < L + arc) { const t = Math.PI / 2 - (a - L) / R; return V(x1 + Math.cos(t) * (R + o), y, z + Math.sin(t) * (R + o)); }
-  if (a < 2 * L + arc) return V(x1 - (a - L - arc), y, z - R - o);
-  const t = -Math.PI / 2 - (a - 2 * L - arc) / R; return V(x0 + Math.cos(t) * (R + o), y, z + Math.sin(t) * (R + o));
-}
-const nearPark = (x, z) => x > PARK.x0 - 66 && x < PARK.x1 + 66 && Math.abs(z - PARK.z) < 66;
-const where = (f, s, l, y) => f.park ? parkAt(s, l, y) : place(s, l, y);
+/* The wall round the infield, so nobody cuts across the middle. How far it stands from the middle of the road, on the left:
+   near everywhere, but bowed out round the ponds and the lava so there is still something to fall into. */
+const INWALL = 27, wallTo = ZONES.filter(z => z.at).map(z => ({ s: z.at, half: z.rs + 5, d: -z.l0 + z.rl + 4 }));
+function inWall(s) { let d = INWALL; for (const b of wallTo) { const q = Math.abs(((s - b.s) % N + N * 1.5) % N - N / 2); d = Math.max(d, lerp(INWALL, b.d, smooth((b.half + 16 - q) / 16))); } return d; }
 
 // nearest-sample lookup grid
 const G0 = { x: -300 * SCALE, z: -250 * SCALE, c: 5, nx: Math.ceil(112 * SCALE), nz: Math.ceil(62 * SCALE) }, near = new Int16Array(G0.nx * G0.nz);
@@ -121,13 +104,13 @@ const featH = (f, t) => f.type === 'ramp' ? f.h * (.35 * t + .65 * t * t) : f.ty
 /* Half pipes: a curved wall along each side of a straight. Climb it, leave the lip, and you come back down onto it.
    base = where the curve starts, across from the middle of the road. R = its radius, th = how steep it is at the lip. */
 const PIPE = { R: 5.4, th: 1.36, ease: 8, deck: 1.5 }; PIPE.lip = PIPE.R * Math.sin(PIPE.th);
-const HALFPIPES = [{ s: 204, len: 76, base: 10.2 }, { s: 1083, len: 56, base: 10.2 }, { park: true, s: 24, len: 72, base: 8.3 }, { park: true, s: 284, len: 74, base: 8.3 }].flatMap(f => [-1, 1].map(side => ({ ...f, side })));
+const HALFPIPES = [{ s: 204, len: 76, base: 10.2 }, { s: 1083, len: 56, base: 10.2 }].flatMap(f => [-1, 1].map(side => ({ ...f, side })));
 const pipeEase = (f, t) => smooth(t / PIPE.ease) * smooth((f.len - t) / PIPE.ease), pipeH = d => d <= 0 ? 0 : PIPE.R - Math.sqrt(PIPE.R ** 2 - Math.min(d, PIPE.lip) ** 2);
 let pipesOn = false;                                       // off while the scenery is laid, so nothing gets built on top of them
-function pipeAt(q, park) {
+function pipeAt(q) {
   for (const f of HALFPIPES) {
-    if (f.park && !park) continue; const t = (f.park ? park.a : q.s) - f.s, d = f.side * (f.park ? park.o : q.l) - f.base; if (t <= 0 || t >= f.len || d <= 0 || d > PIPE.lip + PIPE.deck) continue;
-    const tx = f.park ? park.tx : q.p.tx, tz = f.park ? park.tz : q.p.tz, e = pipeEase(f, t), x = Math.min(d, PIPE.lip); return { f, t, d, e, h: e * pipeH(d), th: Math.atan(e * x / Math.sqrt(PIPE.R ** 2 - x * x)), tx, tz, nx: -tz * f.side, nz: tx * f.side };
+    const t = q.s - f.s, d = f.side * q.l - f.base; if (t <= 0 || t >= f.len || d <= 0 || d > PIPE.lip + PIPE.deck) continue;
+    const tx = q.p.tx, tz = q.p.tz, e = pipeEase(f, t), x = Math.min(d, PIPE.lip); return { f, t, d, e, h: e * pipeH(d), th: Math.atan(e * x / Math.sqrt(PIPE.R ** 2 - x * x)), tx, tz, nx: -tz * f.side, nz: tx * f.side };
   }
   return null;
 }
@@ -139,16 +122,12 @@ function ground(x, z) {
     const t = (((q.s - f.s) % N) + N) % N / f.len;
     if (t < 1 && Math.abs(q.l - f.l) <= f.w) { feat = f; h += featH(f, t); surf = 'asphalt'; }      // ramps and pads always grip
   }
-  let zone = null, pit = null, park = null;
-  if (surf === 'mat' && nearPark(x, z)) {
-    park = parkLocate(x, z); if (Math.abs(park.o) <= PARK.W) surf = road === 'mixed' ? 'asphalt' : road;
-    for (const f of JUMPS) { const t = (park.a - f.s) / f.len; if (t >= 0 && t < 1 && Math.abs(park.o - f.l) <= f.w) { feat = f; h += featH(f, t); surf = 'asphalt'; } }
-  }
+  let zone = null, pit = null;
   if (!feat) {
     pit = inPit(q.s, q.l) || null; if (pit) { h -= 14; surf = 'pit'; }
     else for (const z of zones) { const e = inZone(z, x, z__, q); if (e < 1) { zone = z; h += dip(z, e); if ((z.type === 'shallow' || z.type === 'deep') && h < level(z)) surf = 'shallow'; } }
   }
-  const pipe = pipesOn && !feat && !pit ? pipeAt(q, park) : null; if (pipe) { h += pipe.h; surf = 'asphalt'; }
-  return { h, surf, feat, zone, pit, park, pipe, s: q.s, l: q.l, p: q.p };
+  const pipe = pipesOn && !feat && !pit ? pipeAt(q) : null; if (pipe) { h += pipe.h; surf = 'asphalt'; }
+  return { h, surf, feat, zone, pit, pipe, s: q.s, l: q.l, p: q.p };
 }
 const place = (s, l, y = 0) => { const i = Math.floor(s), f = s - i, a = at(i), b = at(i + 1); return V(lerp(a.x, b.x, f) - a.tz * l, roadY(((s % N) + N) % N) + y, lerp(a.z, b.z, f) + a.tx * l); };

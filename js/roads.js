@@ -75,18 +75,6 @@ function sheet(i0, i1, step, cols, material, id, alpha) {   // cols: [offset, he
   if (g.attributes.normal.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
   const m = new THREE.Mesh(g, material); m.receiveShadow = true; roadGroup.add(m); return m;
 }
-function layPark() {
-  const id = road === 'mixed' ? 'asphalt' : road, step = PARK.len / 260;
-  const ring = (cols, m, uvOf, col) => { const pos = [], uv = [], c4 = [], idx = [], w = cols.length, c = new THREE.Color();
-    for (let j = 0; j < 260; j++) for (const a of [j * step, (j + 1) * step]) cols.forEach(([o, y]) => { const p = parkAt(a, o, y); pos.push(p.x, p.y, p.z); uv.push(...uvOf(a, o)); if (col) { c.set(col(j)); c4.push(c.r, c.g, c.b); } });
-    for (let j = 0; j < 260; j++) for (let i = 0; i < w - 1; i++) { const a = j * 2 * w + i, b = a + 1, d = a + w, e = d + 1; idx.push(a, b, d, b, e, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (col) g.setAttribute('color', new THREE.Float32BufferAttribute(c4, 3)); g.setIndex(idx); g.computeVertexNormals();
-    if (g.attributes.normal.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
-    const o = new THREE.Mesh(g, m); o.receiveShadow = true; roadGroup.add(o); };
-  ring([-1, -.5, 0, .5, 1].map(q => [q * PARK.W, .03]), surfMat(id), id === 'asphalt' ? (a, o) => [(o + PARK.W) / (2 * PARK.W), a / 20] : (a, o) => [(o + PARK.W) / TILE, a / TILE]);
-  parkEdge ??= snowy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }), .6);
-  for (const sd of [-1, 1]) ring([[sd * (PARK.W - .1), .04], [sd * (PARK.W + .4), .1], [sd * (PARK.W + 1), .04], [sd * (PARK.W + 2.4), -.34]], parkEdge, () => [0, 0], j => j % 2 ? 0xfff3da : 0xe8488a);
-}
 const ROADART = [], artMats = {};      // arrows before the bends, tags on the straights: along, length, across, half width, what
 for (const [n, i] of Object.entries(mark)) if (n.endsWith('0')) { const a = at(i), b = at(i + 14); ROADART.push([i - 30, 12, 0, 4, a.tx * b.tz - a.tz * b.tx > 0 ? 'right' : 'left']); }
 ROADART.push([14, 22, 0, 8, 'name'], [N - 60, 16, -4, 5, 'tag'], [280, 16, 3, 5, 'tag2']);
@@ -100,7 +88,7 @@ const tuftMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 function buildRoad() {
   skyT = 0;
   for (const m of [...roadGroup.children]) { m.geometry.dispose(); if (m.isInstancedMesh) m.dispose(); roadGroup.remove(m); }
-  patches().forEach(layPatch); layPark();
+  patches().forEach(layPatch);
   for (const [s, len, l, w, k] of ROADART) if ([0, .5, 1].every(q => surfAt(s + len * q) === 'asphalt')) layArt(s, len, l, w, k);
   const list = sections(), across = (n, y) => Array.from({ length: n + 1 }, (_, i) => [lerp(-HALF, HALF, i / n), () => y]);
   list.forEach(([a, id], n) => {

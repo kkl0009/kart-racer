@@ -9,7 +9,6 @@ const BOTTLES = [];                                        // { x, y, z, big, ba
   row(78, -6); row(M0('A0') + 8, 5.5, 3, 11, -1); row(M0('B1') + 4, -6, 3, 9); row(M0('D0') + 4, 4, 3, 10, -3); row((M0('E1') + M0('F0')) / 2, 6); row(M0('F0') + 24, 7, 3, 12); row(M0('G0') - 60, -7, 3, 10, 2); row(M0('H0') - 30, 5, 3, 10, -1.5); row(N - 95, 0);
   drop(FEATURES.find(f => f.big && !f.glide).s + 34, 0, true, 3.1);                                          // hung in the air past the big ramp
   for (const [s, l] of [[M0('A0') + 26, -(HALF + 9)], [M0('C0') + 6, HALF + 3.6], [M0('E0') + 14, -(HALF + 8)], [M0('F1') - 20, -(HALF + 12)], [M0('G0') + 30, -(HALF + 13)], [M0('H0') + 20, -(HALF + 10)]]) drop(s, l, true);
-  for (let i = 0; i < 9; i++) { const a = PARK.len * (i + .4) / 9; if (JUMPS.some(f => a > f.s - 5 && a < f.s + f.len + 5)) continue; const p = parkAt(a, i % 2 ? 5 : -5); BOTTLES.push({ x: p.x, y: 0, z: p.z, big: i % 4 === 0, back: 0, up: 0 }); }
   for (const b of BOTTLES) for (const o of PROPS) { const d = Math.hypot(b.x - o.x, b.z - o.z); if (d < o.r + 2 && d > .01) { b.x = o.x + (b.x - o.x) / d * (o.r + 2.4); b.z = o.z + (b.z - o.z) / d * (o.r + 2.4); } }
 }
 const usable = b => { const g = ground(b.x, b.z); return !g.pit && !(g.zone && g.zone.type !== 'shallow' && g.zone.type !== 'oil') || b.up > 2; };

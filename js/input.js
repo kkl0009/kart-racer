@@ -55,7 +55,9 @@ function readInput() {
   for (const a in ACTIONS) inp[a + 'Hit'] = inp[a] && !prevAct[a];
   inp.menu = edge(9) || hit.has('Escape'); inp.again = edge(8) || hit.has('Backspace');
   inp.skyHit = edge(5); inp.recoverHit = hit.has('KeyR'); inp.hazHit = edge(3);
-  inp.confirm = edge(0) || edge(9) || hit.has('Enter');
+  inp.confirm = hit.has('Enter');
+  const typing = document.activeElement?.matches?.('input:not([type=range])'), key = c => !typing && down.has(c), sx = p?.axes[0] || 0, sy = p?.axes[1] || 0, side = Math.abs(sx) > Math.abs(sy);
+  inp.nav = { x: b[15] || key('ArrowRight') || side && sx > .55 ? 1 : b[14] || key('ArrowLeft') || side && sx < -.55 ? -1 : 0, y: b[13] || key('ArrowDown') || !side && sy > .55 ? 1 : b[12] || key('ArrowUp') || !side && sy < -.55 ? -1 : 0, a: edge(0) || hit.has('Enter') && navUsed && !!navAt && !document.activeElement?.matches?.('button, input'), b: edge(1), lb: edge(4), rb: edge(5), start: edge(9), scroll: dead(p?.axes[3] || 0) };
   inp.names = b.map((v, i) => v ? BTN[i] : 0).filter(Boolean);
   prevAct = { ...inp }; padWas = b; hit.clear();
   return inp;
@@ -68,7 +70,6 @@ addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace'].includes(e.code)) { if (!(e.code === 'Space' && e.target.matches?.('button') && mode !== 'race')) e.preventDefault(); }
   if (!e.repeat) { down.add(e.code); if (!(e.code === 'Enter' && e.target.matches?.('button'))) hit.add(e.code); }
   if (e.code === 'KeyV' && !e.repeat) cycle(1);
-  if (e.code === 'KeyP' && !e.repeat) setArea(area === 'park' ? 'loop' : 'park');
   if (e.code === 'KeyG' && !e.repeat) cycleRoad(1);
   if (e.code === 'KeyN' && !e.repeat) setWx();
   if (e.code === 'KeyY' && !e.repeat) setTod();

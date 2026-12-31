@@ -43,11 +43,9 @@ h1{font:800 48px/1.05 "Barlow Condensed",system-ui,sans-serif;margin:0 0 10px;le
 .rowname{font-size:17px;font-weight:800;margin:0 0 6px}.roads.wide{grid-template-columns:repeat(auto-fill,minmax(148px,1fr))}
 .vols{display:grid;gap:4px;margin:0 0 16px}.vols label{display:grid;grid-template-columns:64px 1fr 34px;align-items:center;gap:10px;font-size:18px;font-weight:700}.vols input{width:100%;height:40px;margin:0;accent-color:var(--acid)}.vols output{text-align:right}
 .roads .off{background:none;border-style:dashed}
-#lap{position:absolute;left:18px;top:16px;background:var(--paper);border-radius:8px;padding:8px 14px;font-size:17px;line-height:1.35}
-#lap b{font-size:26px;font-weight:800;display:block;line-height:1.1}
 #big{position:absolute;left:0;right:0;top:20%;text-align:center;font:800 clamp(70px,14vh,130px)/1 "Barlow Condensed",sans-serif;color:var(--paper);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill}
 #note{position:absolute;left:0;right:0;top:14%;text-align:center;font:800 30px/1 "Barlow Condensed",sans-serif;color:var(--paper);-webkit-text-stroke:7px var(--ink);paint-order:stroke fill;opacity:0}
-#tele{position:absolute;left:18px;bottom:16px;background:var(--paper);border-radius:10px;padding:10px 14px;font-size:16px;width:236px}
+#tele{position:absolute;left:18px;top:230px;background:var(--paper);border-radius:10px;padding:10px 14px;font-size:16px;width:236px}
 #tele div{display:flex;justify-content:space-between}
 #stick{height:14px;position:relative;background:#14121726;border-radius:4px;margin:6px 0 4px}
 #stick i{position:absolute;top:0;bottom:0;width:10px;left:calc(50% - 5px);background:var(--tang);border-radius:3px}
@@ -76,7 +74,6 @@ h1{font:800 48px/1.05 "Barlow Condensed",system-ui,sans-serif;margin:0 0 10px;le
 #tstick i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:var(--paper);border:3px solid var(--ink)}
 .touch canvas#view{touch-action:none}
 .touch #hints,.touch #tele{display:none}
-.touch #lap{left:12px;top:12px;padding:6px 10px;font-size:15px;max-width:138px}.touch #lap b{font-size:20px}
 .touch #note{top:24%}
 @media(max-height:480px){#title,#pause{padding-block:18px}h1{font-size:36px}}
 /* ---- street theme: stickers and marker pen on a painted wall ---- */
@@ -98,17 +95,20 @@ button.go{font:400 25px/1 "Permanent Marker",cursive;color:var(--ink);background
 .pad{border-radius:3px;color:var(--ink);background:#ffc21a}.pad.ok{background:#7be08a}
 .swatch button,.swatch input{border-radius:50%;border-color:var(--paper);box-shadow:none!important}.swatch [aria-pressed=true]{box-shadow:0 0 0 3px #1b1920,0 0 0 6px var(--acid)!important}.see{border-color:var(--paper);border-radius:3px}
 :focus-visible{outline-color:var(--cyan)}
-#lap,#tele,#hints{color:var(--paper);background:#141217d4;border-radius:2px}
-#lap{transform:skewX(-7deg);border-left:7px solid var(--acid);padding:8px 18px 8px 14px;font-weight:600;font-size:17px}#lap b{font-size:36px;font-style:italic;line-height:1}
+#tele,#hints{color:var(--paper);background:#141217d4;border-radius:2px}
 #dial{position:absolute;right:10px;bottom:6px;width:min(390px,48vw);height:auto}
 #stick{background:#ffffff26}#hints kbd{color:var(--ink)}
 #big{font:400 clamp(84px,20vh,190px)/1 Chango,sans-serif;color:var(--acid);-webkit-text-stroke-width:16px;text-shadow:7px 8px 0 var(--pink)}
 #note{font:400 clamp(30px,6.5vh,54px)/1.05 "Permanent Marker",cursive;-webkit-text-stroke-width:9px;letter-spacing:.01em}
 #tune h2{font-size:28px}
 #touch .t{font:400 17px/1.05 "Permanent Marker",cursive;background:#f4eee0dd;box-shadow:none}#touch .t.on{background:var(--acid)}#tdrift{font-size:24px!important}
-.touch #lap b{font-size:25px}.touch #lap{font-size:14px}.touch #dial{right:62px;top:2px;bottom:auto;width:min(208px,28vw)}
+.touch #dial{right:62px;top:2px;bottom:auto;width:min(208px,28vw)}
 @media(max-height:480px){#pause h1{font-size:38px}}
 
-#place{display:block;color:var(--acid);font-weight:800;font-size:22px;line-height:1.15}#place:empty{display:none}.touch #place{font-size:16px}
 #tkick{right:206px;bottom:96px;width:72px;height:72px}#touch #tkick{background:var(--tang)}
 #kickhint{position:absolute;left:50%;bottom:17%;transform:translateX(-50%) skewX(-7deg);background:#141217d4;color:var(--acid);border-left:6px solid var(--tang);padding:6px 16px;font-weight:800;font-size:22px;white-space:pre}#kickhint:empty{display:none}
+#clock{position:absolute;left:6px;top:4px;width:min(370px,38vw);height:auto}#netline{position:absolute;left:24px;top:min(186px,19vw);font:400 17px/1 "Permanent Marker",cursive;color:var(--paper);-webkit-text-stroke:5px var(--ink);paint-order:stroke fill}
+#spot{position:absolute;left:4px;bottom:0;width:min(330px,31vw);height:auto;transform-origin:30% 70%}
+.touch #clock{width:min(230px,31vw);left:2px;top:2px}.touch #spot{left:176px;bottom:4px;width:min(170px,20vw)}.touch #netline{top:min(116px,15.6vw);left:14px;font-size:14px}
+.nav{outline:4px solid var(--cyan)!important;outline-offset:3px;position:relative;z-index:1}button.nav{transform:scale(1.04)}button.go.nav{transform:rotate(-1.5deg) scale(1.05)}.vols input.nav,#tune input.nav{outline-offset:1px;border-radius:4px}.pick .nav,.roads .nav{background:#fff}.pick .nav[aria-pressed=true],.roads .nav[aria-pressed=true]{background:var(--acid)}
+.padbar{display:none;position:sticky;bottom:calc(-1*clamp(20px,4vh,44px));margin:18px calc(-1*clamp(20px,3vw,40px)) calc(-1*clamp(20px,4vh,44px));padding:10px clamp(20px,3vw,40px);background:var(--ink);border-top:3px solid var(--acid);font:400 18px/1.2 "Permanent Marker",cursive;color:var(--paper);z-index:2}.padded .padbar{display:block}.padbar b{display:inline-grid;place-items:center;width:27px;height:27px;border-radius:50%;background:#5fbf3a;color:#0c0c0e;font:800 17px/1 "Barlow Condensed",sans-serif;margin:0 3px}.padbar b.r{background:#e8412f;margin-left:16px}.padbar kbd{margin-left:12px;color:var(--ink)}.padbar kbd+kbd{margin-left:2px}

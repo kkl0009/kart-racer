@@ -15,21 +15,36 @@ const CREW = [      // skill = share of top speed, nerve = how much they fancy r
   { name: 'Dizzy', voice: 1.06, v: 'trike', skill: .97, nerve: 1, body: 'm', suit: ['#8ac926', '#6a3df0'], paint: ['#6a3df0', '#8ac926'] },
   { name: 'Tank', voice: 0.85, v: 'buggy', skill: .985, nerve: .5, body: 'm', suit: ['#f4f1e8', '#d62839'], paint: ['#ff6a1f', '#262b2e'] },
   { name: 'Pixel', voice: 1.03, v: 'kart', skill: .98, nerve: .65, body: 'f', suit: ['#14a3a8', '#f4f1e8'], paint: ['#14a3a8', '#ff4f9a'] },
+  { name: 'Fuse', voice: .96, v: 'bike', skill: .975, nerve: .85, body: 'm', suit: ['#ff6a1f', '#262b2e'], paint: ['#262b2e', '#ff6a1f'] },
+  { name: 'Duchess', voice: 1.02, v: 'quad', skill: .98, nerve: .6, body: 'f', suit: ['#6a3df0', '#f7b801'], paint: ['#6a3df0', '#f4f1e8'] },
+  { name: 'Skids', voice: .93, v: 'pit', skill: .97, nerve: 1, body: 'm', suit: ['#1c8a5a', '#f4f1e8'], paint: ['#f7b801', '#262b2e'] },
+  { name: 'Rook', voice: .88, v: 'kart', skill: .985, nerve: .45, body: 'm', suit: ['#262b2e', '#1f6fff'], paint: ['#262b2e', '#d62839'] },
+  { name: 'Nova', voice: 1.1, v: 'buggy', skill: .98, nerve: .7, body: 'f', suit: ['#f7b801', '#ff4f9a'], paint: ['#ff4f9a', '#f4f1e8'] },
 ];
-let racers = [], racerCount = load('skidloop.racers', coarse ? 3 : 6), myProg = 0, myWas = 0; if (![0, 3, 6].includes(racerCount)) racerCount = 3;
+const FIELDS = [1, 4, 6, 8, 10, 12];                       // riders in a race, you included
+let racers = [], field = load('skidloop.field', coarse ? 4 : 8), myProg = 0, myWas = 0; if (!FIELDS.includes(field)) field = 4; let racerCount = field - 1;
 const rnd = (a, b) => a + Math.random() * (b - a), ahead = d => ((d % N) + N * 1.5) % N - N / 2;      // ahead: a distance round the loop, as + in front or - behind
 const heading = s => { const q = at(s); return Math.atan2(q.tx, q.tz); }, bendOver = (s, a, b) => wrap(heading(s + b) - heading(s + a));      // + bends left
-const loopPipes = HALFPIPES.filter(f => !f.park);
+const loopPipes = HALFPIPES;
 
+/* Twelve riders is a lot of small parts. A racer's colours never change, so everything rigid and plain on one joint becomes a single mesh. */
+const bakeMats = {};
+function bake(m) {
+  const keep = new Set([...m.flames, ...(m.springs || []), ...m.driver.parts.arms.flatMap(q => [q.a, q.b, q.top]), ...m.driver.parts.legs.flatMap(q => [q.a, q.b])]), sets = new Map(), n3 = new THREE.Matrix3(), v = V(0, 0, 0);
+  m.root.updateMatrixWorld(true); m.root.traverse(o => { if (!o.isMesh || o.isInstancedMesh || keep.has(o) || o.children.length || !o.visible) return; const q = o.material; if (Array.isArray(q) || !q.isMeshStandardMaterial || q.map || q.transparent || q.emissiveMap || q.userData.visor || q.userData.fire || o.parent === m.root) return; const kind = q.metalness > .5 ? 'steel' : q.roughness < .5 ? 'gloss' : 'dull', key = o.parent.uuid + kind; if (!sets.has(key)) sets.set(key, { kind, parent: o.parent, list: [] }); sets.get(key).list.push(o); });
+  for (const { kind, parent, list } of sets.values()) { if (list.length < 2) continue; const pos = [], nor = [], col = [];
+    for (const o of list) { o.updateMatrix(); n3.getNormalMatrix(o.matrix); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, p = g.attributes.position, n = g.attributes.normal, c = o.material.color; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); } if (g !== o.geometry) g.dispose(); o.removeFromParent(); o.geometry.dispose(); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); parent.add(new THREE.Mesh(g, bakeMats[kind] ??= kind === 'dull' ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide }) : gloss(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kind === 'steel' ? .38 : .36, metalness: kind === 'steel' ? .8 : .12, envMapIntensity: kind === 'steel' ? .75 : .35, side: THREE.DoubleSide })))); }
+}
 class Racer {
   constructor(c) {
     this.c = c; this.v = c.v; this.k = { npc: true }; this.P = {}; const set = VEHICLES[c.v].set; for (const g of Object.values(TUNING)) for (const r of g) this.P[r[0]] = set[r[0]] ?? r[2]; this.top = this.P.topSpeed;
-    this.g = new Ghost(c.name, true); this.g.color = c.suit[0]; this.g.paint = { main: c.paint[0], accent: c.paint[1] }; this.g.build(c.v, cleanLook({ body: c.body, main: c.suit[0], accent: c.suit[1] })); this.g.label(c.name);
+    this.g = new Ghost(c.name, true); this.g.color = c.suit[0]; this.g.paint = { main: c.paint[0], accent: c.paint[1] }; this.g.build(c.v, cleanLook({ body: c.body, main: c.suit[0], accent: c.suit[1] })); this.g.label(c.name); bake(this.g.m);
     this.shade = blob.clone(); this.shade.material = blob.material.clone(); scene.add(this.shade); this.big = 1;
   }
   dispose() { seatRider(this.g.m); this.g.drop(); scene.remove(this.shade); this.shade.material.dispose(); }
-  line(i, n) {                                              // onto the grid, in two staggered columns round you
-    const row = i >> 1, s = N - 14 + (row === 0 ? 9 : row === 1 ? 1.5 : -7), l = (i % 2 ? 1 : -1) * (row === 1 ? 6.4 : 3.6); this.drive(() => { resetKart(s, l); k.nos = rnd(0, 40); });
+  line(i, n) {                                              // onto the grid
+    const [s, l] = gridSpot(i < mySlot(n + 1) ? i : i + 1); this.drive(() => { resetKart(s, l); k.nos = rnd(0, 40); });
     Object.assign(this, { prog: ahead(s), was: s, lane: l, wander: rnd(0, 9), nextLook: i * 2, holding: 0, ask: null, react: 8, stuck: 0, plan: null, planAt: -1, err: {}, lap: 0, rev: [20, 30, 45, 55, 70, 0][Math.random() * 6 | 0], prev: null, cur: null, dare: 200, glideFor: 0, slack: 0 }); this.state(); this.state();
   }
   drive(f) {                                                // do something as this racer
@@ -133,10 +148,13 @@ class Racer {
   }
 }
 /* ---- the field ---- */
-const racing = () => racerCount > 0 && area === 'loop' && !(net.room && net.ghosts.size) && !net.busy;      // alone in a room still counts as alone
+const racing = () => racerCount > 0 && !(net.room && net.ghosts.size) && !net.busy;      // alone in a room still counts as alone
 function fieldRacers() {                                    // make or remove racers so the right number are there
   const want = racing() ? racerCount : 0; if (racers.length === want) return; racers.splice(want).forEach(r => r.dispose()); while (racers.length < want) racers.push(new Racer(CREW[racers.length]));
 }
+/* rows of three, each lane a little behind the one beside it. You are always in the middle lane, about half way back */
+const gridSpot = n => { const row = n / 3 | 0, col = n % 3; return [N - 5 - row * 8.6 - (col === 1 ? 0 : col === 0 ? 2.2 : 4.4), (col - 1) * 6.2]; }, mySlot = total => total < 9 ? 4 : 7;
+function gridMe() { const [s, l] = gridSpot(mySlot(racing() ? field : 1)); resetKart(s, l); }
 function gridRacers() { fieldRacers(); racers.forEach((r, i) => r.line(i, racers.length)); myWas = k.s; myProg = ahead(k.s); }
 function stepRacers() {
   if (racers.length !== (racing() ? racerCount : 0)) { if (!racing()) fieldRacers(); else { fieldRacers(); racers.forEach((r, i) => { if (!r.cur) { r.line(i, racers.length); r.drive(() => resetKart((me.s + 24 + i * 9) % N, clearSpot((me.s + 24 + i * 9) % N))); r.was = r.k.s; r.prog = myProg + ahead(r.k.s - me.s); } }); } }
@@ -154,7 +172,7 @@ function jostle() {                                         // nobody drives thr
   }
 }
 function drawRacers(al, now, dt) { const on = mode !== 'title'; for (const r of racers) if (on) r.draw(al, now, dt); else r.g.root.visible = r.shade.visible = false; }
-const placeNow = () => 1 + racers.filter(r => r.prog > myProg).length, ORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
+const placeNow = () => 1 + racers.filter(r => r.prog > myProg).length;
 /* the two nearest are heard */
 const voices = [];
 function racerSound() {
@@ -169,6 +187,6 @@ function racerSound() {
   }
 }
 /* ---- the menu ---- */
-function setRacers(n) { if (n === racerCount) return; racerCount = n; save('skidloop.racers', n); drawField(); if (mode === 'title') fieldRacers(); else restart(); }
-function drawField() { document.querySelectorAll('[data-racers]').forEach(e => { e.innerHTML = [[0, 'Nobody', '#5b5f6b'], [3, 'Three', '#19d3e6'], [6, 'Six', '#ff4f9a']].map(([n, t, c]) => `<button data-n="${n}" aria-pressed="${n === racerCount}"><i style="background:${c}"></i>${t}</button>`).join(''); }); }
-document.querySelectorAll('[data-racers]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setRacers(+b.dataset.n); }); drawField();
+function setField(n) { if (n === field) return; field = n; racerCount = n - 1; save('skidloop.field', n); drawField(); if (mode === 'title') fieldRacers(); else restart(); }
+function drawField() { document.querySelectorAll('[data-racers]').forEach(e => { e.innerHTML = FIELDS.map((n, i) => `<button data-n="${n}" aria-pressed="${n === field}"><i style="background:${['#5b5f6b', '#19d3e6', '#8ac926', '#ffc21a', '#ff5a1f', '#ff4f9a'][i]}"></i>${n === 1 ? 'Just me' : n}</button>`).join(''); }); }
+document.querySelectorAll('[data-racers]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setField(+b.dataset.n); }); drawField();
