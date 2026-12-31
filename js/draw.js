@@ -90,6 +90,6 @@ function draw(al, now, dt) {
   crowd.forEach((o, i) => { o.position.y = Math.max(0, Math.sin(now * .0085 + i * 1.7)) * (.1 + i % 3 * .07); });
   sun.target.position.set(v.x, v.y, v.z); sun.position.set(v.x, v.y, v.z).add(sunDir);
   { const a = v.yaw, sx = Math.sin(a), cz = Math.cos(a); beam.position.set(v.x + sx * 3, v.y + 7, v.z + cz * 3); beam.target.position.set(v.x + sx * 13, v.y, v.z + cz * 13); }
-  netDraw(performance.now(), dt); drawWeather(now, dt); present(dt);
+  netDraw(performance.now(), dt); drawRacers(al, now, dt); drawWeather(now, dt); present(dt);
   if (innerWidth <= 620 && (mode === 'title' || mode === 'pause')) { const e = document.querySelector(`#${mode} .see`), g = renderer.domElement, w = g.width, h = w * e.height / e.width; e.getContext('2d').drawImage(g, 0, (g.height - h) * (mode === 'title' ? .27 : .5), w, h, 0, 0, e.width, e.height); }      // the menu covers the view on an upright phone, so show the rider in it
 }

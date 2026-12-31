@@ -108,3 +108,5 @@ button.go{font:400 25px/1 "Permanent Marker",cursive;color:var(--ink);background
 #touch .t{font:400 17px/1.05 "Permanent Marker",cursive;background:#f4eee0dd;box-shadow:none}#touch .t.on{background:var(--acid)}#tdrift{font-size:24px!important}
 .touch #lap b{font-size:25px}.touch #lap{font-size:14px}.touch #dial{right:62px;top:2px;bottom:auto;width:min(208px,28vw)}
 @media(max-height:480px){#pause h1{font-size:38px}}
+
+#place{display:block;color:var(--acid);font-weight:800;font-size:22px;line-height:1.15}#place:empty{display:none}.touch #place{font-size:16px}

@@ -28,6 +28,7 @@ After changing any file, raise `VERSION` in `index.html` (and the `?v=` number o
 | `physics` | driving, drifting, jumping, gliding, tricks |
 | `stage` | the 3D scene, lights and shared helpers |
 | `street-art`, `shapes` | graffiti painting and building blocks for models |
+| `racers` | the computer drivers: who they are and how they think |
 | `acting` | waiting around, tempers, panics and D-pad taunts |
 | `vehicles`, `rider`, `tricks`, `paraglider` | models, outfits and trick poses |
 | `level`, `roads`, `hazards`, `sky`, `picture` | scenery, road surfaces, hazards, weather, screen effects |

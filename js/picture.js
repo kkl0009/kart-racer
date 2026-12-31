@@ -58,7 +58,7 @@ const ruts = pool(coarse ? 3000 : 5600, quad.clone(), flat({ opacity: .92, map: 
 for (const q of [skids, ruts]) { q.o.receiveShadow = true; q.o.renderOrder = 1; }
 let tierWas = 0, boostWas = 0; const QS = new THREE.Quaternion(); const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), C = new THREE.Color(), one = V(1, 1, 1), fwd = V(0, 0, 1);
 function spark(x, y, z, vx, vz, c, size = .5, up = 1) { const i = sparks.i++ % sparks.n; sparks.p[i] = { size, x, y, z, vx: vx + (Math.random() - .5) * 5, vy: (1.5 + Math.random() * 4) * up, vz: vz + (Math.random() - .5) * 5, t: 0, floor: y - .12, life: 18 + Math.random() * 16 }; sparks.o.setColorAt(i, C.set(c)); sparks.o.instanceColor.needsUpdate = true; }
-function puff(x, y, z, c, size = 1) { const i = puffs.i++ % puffs.n; puffs.p[i] = { size, x, y, z, vx: (Math.random() - .5) * 2, vy: .8 + Math.random(), vz: (Math.random() - .5) * 2, t: 0, life: 24 }; puffs.o.setColorAt(i, C.set(c)); puffs.o.instanceColor.needsUpdate = true; }
+function puff(x, y, z, c, size = 1, life = 24) { const i = puffs.i++ % puffs.n; puffs.p[i] = { size, x, y, z, vx: (Math.random() - .5) * 2, vy: .8 + Math.random(), vz: (Math.random() - .5) * 2, t: 0, life }; puffs.o.setColorAt(i, C.set(c)); puffs.o.instanceColor.needsUpdate = true; }
 const rings = pool(140, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, map: canvasTex(64, 64, c => { c.strokeStyle = '#ffffff60'; c.lineWidth = 7; c.beginPath(); c.arc(32, 32, 25, 0, 7); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.beginPath(); c.arc(32, 32, 26, 0, 7); c.stroke(); }) }));
 rings.o.renderOrder = 3;
 const bubbles = pool(14, new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff7a22 }));
@@ -115,6 +115,24 @@ function ambientFx() {                                     // embers, raindrop r
   if (k.surf === 'shallow' && frame % 5 === 0) for (const o of kart.rear) ring(k.x + sy * kart.rearZ + cy * o, waterY + .06, k.z + cy * kart.rearZ - sy * o, 2.6, 26);
   if (wet && (k.surf === 'asphalt' || k.surf === 'ice' || k.surf === 'mat')) for (const o of kart.rear) if (Math.random() < k.speed / 110 * Math.min(1, wet * 1.4)) puff(k.x + sy * (kart.rearZ - .3) + cy * o, k.y + .3, k.z + cy * (kart.rearZ - .3) - sy * o, 0xb4c2cb, .55);
 }
+/* Revving on the line, or holding both pedals: sparks off the driven wheels say how well it is going. White, blue, orange, violet,
+   and on the line, past violet is too much: the sparks stop and the tyres smoke. After a burnt start they go on smoking. */
+function chargeFx(model) {
+  const rev = mode === 'count' ? k.revving || 0 : 0, st = k.stand, burn = k.burn > 0; if (burn) k.burn--;
+  if (!k.grounded || !(rev > 10 || st > 6 || burn)) return;
+  const cooked = rev > 116, t = st ? (st >= 75 ? 1 : 0) : rev >= 100 ? 3 : rev >= 74 ? 2 : rev >= 42 ? 1 : 0, c = TIERS[t], hot = st ? Math.min(1, st / 75) : Math.min(1, rev / 100), sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+  const step = !burn && !cooked && (st === 75 || rev === 42 || rev === 74 || rev === 100);
+  for (const off of model.rear) {
+    const x = k.x + sy * model.rearZ + cy * off, z = k.z + cy * model.rearZ - sy * off, sd = off ? Math.sign(off) : Math.random() < .5 ? -1 : 1, r = () => Math.random() - .5;
+    if (burn || cooked) { const q = burn ? Math.min(1, k.burn / 30) : 1; if (Math.random() < .3 * q) puff(x + r() * .7 + cy * sd * .35, k.y + .1 + Math.random() * .3, z + r() * .7 - sy * sd * .35, Math.random() < .5 ? 0xd9d6d0 : 0xa7a4a0, .8 + Math.random() * .7, 30 + Math.random() * 18); if (!burn) continue; }
+    if (burn || cooked) continue;
+    if (step) { burst(x, k.y + .3, z, c[0], 1.2, 14); for (let i = 0; i < 9; i++) spark(x, k.y + .15, z, -sy * 4 + r() * 8, -cy * 4 + r() * 8, c[i % 2], .95, 1.3); }
+    for (let n = .25 + hot * 1.3 + t * .35; n > 0; n--) if (Math.random() < n) spark(x, k.y + .08, z, -sy * (4 + hot * 6) + cy * sd * 2, -cy * (4 + hot * 6) - sy * sd * 2, c[Math.random() < .6 ? 0 : 1], (.45 + hot * .5 + t * .12) * (.6 + Math.random() * .6), .55 + hot * .4);
+    if (frame % 6 === 0) puff(x, k.y + .15, z, 0xf2ece0, .5 + hot * .5);
+  }
+  if (t && !cooked) heat2(model, c[1], .6 + hot * .3);
+}
+function heat2(model, c, q) { heat.forEach((m, i) => { const off = model.rear[i]; if (off === undefined || model !== kart) return; m.visible = true; const s = 1.7 * (.85 + Math.random() * .3); m.position.set(k.x + Math.sin(k.yaw) * model.rearZ + Math.cos(k.yaw) * off, k.y + .09, k.z + Math.cos(k.yaw) * model.rearZ - Math.sin(k.yaw) * off); m.scale.set(s, 1, s); m.material.color.set(c).multiplyScalar(q); }); }
 function stepFx() {
   ambientFx();
   clods.p.forEach((p, i) => { if (!p) return; p.t++; p.x += p.vx / 60; p.y += p.vy / 60; p.z += p.vz / 60; p.vy -= .27; const f = 1 - p.t / p.life; if (f <= 0) { clods.p[i] = null; M.makeScale(0, 0, 0); } else { const s = p.size * Math.min(1, f * 3); M.compose(T0.set(p.x, p.y, p.z), Q.setFromAxisAngle(fwd, p.t * .3), T1.set(s, s, s)); } clods.o.setMatrixAt(i, M); }); clods.o.instanceMatrix.needsUpdate = true;
@@ -125,10 +143,11 @@ function stepFx() {
     o.o.instanceMatrix.needsUpdate = true;
   }
   bursts.p.forEach((p, i) => { if (!p) return; const f = ++p.t / p.life; p.x += p.vx / 60; p.y += p.vy / 60; p.z += p.vz / 60; if (f >= 1) { bursts.p[i] = null; M.makeScale(0, 0, 0); } else { const s = p.size * smooth(Math.min(1, f * 5)) * (1 - f) ** 1.4; M.compose(T0.set(p.x, p.y, p.z), Q.copy(cam.quaternion).multiply(QS.setFromAxisAngle(fwd, p.rot + f * .5)), T1.set(s, s, s)); } bursts.o.setMatrixAt(i, M); }); bursts.o.instanceMatrix.needsUpdate = true;
-  { const t = tier(), hot = k.grounded && ((k.drift && (t || k.charge > 150)) || boostKind()), c = boostKind() ? FIRE[boostKind()][1] : TIERS[t][1]; heat.forEach((m, i) => { const off = kart.rear[i]; m.visible = hot && off !== undefined; if (!m.visible) return; const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw), s = (1.5 + t * .5) * (.85 + Math.random() * .3); m.position.set(k.x + sy * kart.rearZ + cy * off, k.y + .09, k.z + cy * kart.rearZ - sy * off); m.scale.set(s, 1, s); m.material.color.set(c).multiplyScalar(t || !k.drift ? .8 : .35); }); }
+  { const t = tier(), hot = k.grounded && ((k.drift && (t || k.charge > 150)) || boostKind()), c = boostKind() ? FIRE[boostKind()][1] : TIERS[t][1]; heat.forEach((m, i) => { const off = kart.rear[i]; m.visible = !!hot && off !== undefined; if (!m.visible) return; const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw), s = (1.5 + t * .5) * (.85 + Math.random() * .3); m.position.set(k.x + sy * kart.rearZ + cy * off, k.y + .09, k.z + cy * kart.rearZ - sy * off); m.scale.set(s, 1, s); m.material.color.set(c).multiplyScalar(t || !k.drift ? .8 : .35); }); }
   if (tier() !== tierWas) { if (tier() > tierWas) for (const off of kart.rear) { const x = k.x + Math.sin(k.yaw) * kart.rearZ + Math.cos(k.yaw) * off, z = k.z + Math.cos(k.yaw) * kart.rearZ - Math.sin(k.yaw) * off, c = TIERS[tier()]; burst(x, k.y + .4, z, c[0], 1.25, 15, Math.sin(k.dir) * k.speed * .5, 1, Math.cos(k.dir) * k.speed * .5); for (let i = 0; i < 9; i++) spark(x, k.y + .2, z, Math.sin(k.dir) * k.speed * .4 + (Math.random() - .5) * 9, Math.cos(k.dir) * k.speed * .4 + (Math.random() - .5) * 9, c[i % 2], 1, 1.4); } tierWas = tier(); }
   { const kind = boostKind(), b = kind === 'nitro' ? 500 : Math.max(k.boost.mini, k.boost.pad, k.boost.trick); if (b > boostWas + 5) { const c = FIRE[kind]; for (const f of kart.flames) { f.getWorldPosition(T0); const [x, y, z] = [T0.x, T0.y, T0.z]; burst(x, y, z, c[0], 1.15, 11, Math.sin(k.dir) * k.speed * .55, .5, Math.cos(k.dir) * k.speed * .55); for (let i = 0; i < 8; i++) spark(x, y, z, Math.sin(k.dir) * k.speed * .3 + (Math.random() - .5) * 8, Math.cos(k.dir) * k.speed * .3 + (Math.random() - .5) * 8, c[i % 2], .9); } } else if (b && frame % 4 === 0) { const c = FIRE[kind]; for (const f of kart.flames) { f.getWorldPosition(T0); if (Math.random() < .7) spark(T0.x, T0.y, T0.z, Math.sin(k.dir) * k.speed * .3, Math.cos(k.dir) * k.speed * .3, c[0], .6, .7); } } boostWas = b; }
   { const sl = k.drift || k.slip > .2; stepTracks(sl); if (k.grounded) kickUp(sl); }
+  chargeFx(kart);
   if (!k.grounded) return;
   const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw), sliding = k.drift || (k.exit && k.slip > .2);
   for (const off of kart.rear) {

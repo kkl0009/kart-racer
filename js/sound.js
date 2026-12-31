@@ -71,7 +71,7 @@ function wakeAudio() {
 function tone(f0, f1, t, type = 'sine', vol = .2, when = 0) { const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + when; o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(f1, n + t); g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t); o.connect(g); g.connect(fx); o.start(n); o.stop(n + t); }
 function hiss(f0, f1, t, vol) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), n = ac.currentTime; s.buffer = ac.noise; s.loop = true; f.type = 'bandpass'; f.frequency.setValueAtTime(f0, n); f.frequency.exponentialRampToValueAtTime(f1, n + t); g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t); s.connect(f); f.connect(g); g.connect(fx); s.start(); s.stop(n + t); }
 function sfx(n, v = 1) {
-  if (!ac || ac.state !== 'running') return;
+  if (quiet || !ac || ac.state !== 'running') return;
   if (n === 'hop') shot('susp', .22, 1.5);
   if (n === 'wheelie') tone(180, 420, .2, 'sawtooth', .1);
   if (n === 'glide') shot('canopy', .85);

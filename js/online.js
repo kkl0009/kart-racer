@@ -16,11 +16,11 @@ const net = { api: null, state: 'connecting', why: '', room: null, code: '', nam
 
 /* --- a ghost: its own copy of a vehicle, see-through and tinted --- */
 class Ghost {
-  constructor(peer) { this.peer = peer; this.color = hue(peer); this.name = ''; this.buf = []; this.offset = null; this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.lean = new THREE.Group(); this.lift = new THREE.Group(); this.seat = new THREE.Group(); this.root.add(this.tilt); this.tilt.add(this.lean); this.lean.add(this.lift); this.lift.add(this.seat); this.root.visible = false; this.mats = []; this.spin = 0; this.alpha = 0; scene.add(this.root); }
+  constructor(peer, solid) { this.peer = peer; this.solid = solid; this.color = hue(peer); this.name = ''; this.buf = []; this.offset = null; this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.lean = new THREE.Group(); this.lift = new THREE.Group(); this.seat = new THREE.Group(); this.root.add(this.tilt); this.tilt.add(this.lean); this.lean.add(this.lift); this.lift.add(this.seat); this.root.visible = false; this.mats = []; this.spin = 0; this.alpha = 0; scene.add(this.root); }
   build(vehicle, look = this.look || LOOK0) {
     this.strip(); this.vehicle = vehicle; this.look = look; this.wear = makeOutfit(look, .5); this.livery = makeLivery(vehicle, cleanPaint(this.paint, vehicle), .5); const m = this.m = MAKE[vehicle](this.livery); m.driver = makeDriver(SEATS[vehicle], this.wear, look.body); m.body.add(m.driver.root); this.wing = makeGlider(cleanPaint(this.paint, vehicle), .5); m.root.add(this.wing.g);
     const seen = new Map(), tint = new THREE.Color(this.color);
-    m.root.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = false; o.renderOrder = 4;
+    m.root.traverse(o => { if (!o.isMesh) return; if (this.solid) { o.castShadow = false; return; } o.castShadow = o.receiveShadow = false; o.renderOrder = 4;
       if (o.material.userData.fire) return; if (!seen.has(o.material)) { const q = o.material.clone(); if (shiny.has(o.material)) q.envMapIntensity *= .5; q.transparent = true; const suit = Object.values(this.wear).includes(o.material) || Object.values(this.livery).includes(o.material) || o.material.map === this.wing.tex; q.color.lerp(tint, suit ? .12 : .68); if (q.emissive) q.emissive.copy(tint).multiplyScalar(suit ? .1 : .3); this.mats.push(q); seen.set(o.material, q); } o.material = seen.get(o.material); });
     this.seat.add(m.root); const [y, z] = m.axle; this.lift.position.set(0, y, z); this.seat.position.set(0, -y, -z);
   }
@@ -42,7 +42,9 @@ class Ghost {
     const b = this.buf; if (!b.length || !this.m || !show) { this.root.visible = false; return; }
     const t = now - this.offset - (this.lag || LAG); while (b.length > 2 && b[1].t <= t) b.shift();
     const a = b[0], c = b[1] || a, jump = Math.hypot(c.x - a.x, c.z - a.z) > 14; let u = c === a ? 0 : (t - a.t) / (c.t - a.t); u = jump ? (u >= 1 ? 1 : 0) : clamp(u, 0, 1 + Math.min(4, 180 / Math.max(1, c.t - a.t)));      // coast briefly if the next one is late
-    const v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(c.yaw - a.yaw) * u : lerp(a[n], c[n], u); const near = u < .5 ? a : c; if (a.tr.split(':', 2).join() !== c.tr.split(':', 2).join() || c.p < a.p) v.p = near.p;
+    const v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(c.yaw - a.yaw) * u : lerp(a[n], c[n], u); const near = u < .5 ? a : c; if (a.tr.split(':', 2).join() !== c.tr.split(':', 2).join() || c.p < a.p) v.p = near.p; this.show(v, near, now, dt);
+  }
+  show(v, near, now, dt) {                                   // v = where it is this instant, near = the state it is closest to
     const m = this.m, boost = near.k & 2, slew = (n, on, r) => this[n] = (this[n] || 0) + ((on ? 1 : 0) - (this[n] || 0)) * Math.min(1, dt * r);
     this.root.visible = true; this.root.position.set(v.x, v.y + .03, v.z); this.root.rotation.y = v.yaw; this.tilt.rotation.set(v.pitch, 0, v.roll, 'YXZ'); this.lean.rotation.z = v.lean * m.lean; this.lift.rotation.x = -v.wrot;
     flyWing(this.wing, SEATS[this.vehicle].hips, clamp(v.open, 0, 1), clamp(v.turn, -1, 1), now); this.wing.lines.material.opacity = this.alpha;
@@ -52,18 +54,18 @@ class Ghost {
     m.steer(clamp(v.turn, -1, 1), Math.sign(near.d)); this.spin += v.speed * .6 * dt; for (const w of m.wheels) w.spin.rotation.x = this.spin / w.r;
     { const c = FIRE[near.k & 8 ? 'nitro' : near.k & 16 ? 'mini3' : 'mini2']; m.flames.forEach(q => { q.visible = !!boost; const u = q.userData.m.uniforms; u.a.value.set(c[0]); u.b.value.set(c[1]); u.jet.value = near.k & 8 ? 1 : 0; u.k.value = this.alpha; q.userData.glow.material.color.set(c[0]); q.userData.glow.material.opacity = this.alpha * .4; q.scale.setScalar(1.15); }); }
     // fade out when close, so nobody blocks your view, and when they have gone quiet
-    const d = Math.hypot(v.x - cam.position.x, v.y - cam.position.y, v.z - cam.position.z), mine = Math.hypot(v.x - k.x, v.z - k.z), away = near.k & 4 || now - this.seen > 4000;
-    const goal = (away ? .2 : .66) * clamp((d - 1.5) / 5, .12, 1) * (mode === 'title' ? 1 : lerp(.45, 1, clamp((mine - 1) / 4, 0, 1))); this.alpha += (goal - this.alpha) * Math.min(1, dt * 8); for (const q of this.mats) q.opacity = this.alpha;
+    const d = Math.hypot(v.x - cam.position.x, v.y - cam.position.y, v.z - cam.position.z), mine = Math.hypot(v.x - k.x, v.z - k.z), away = !this.solid && (near.k & 4 || now - this.seen > 4000);
+    if (this.solid) this.alpha = 1; else { const goal = (away ? .2 : .66) * clamp((d - 1.5) / 5, .12, 1) * (mode === 'title' ? 1 : lerp(.45, 1, clamp((mine - 1) / 4, 0, 1))); this.alpha += (goal - this.alpha) * Math.min(1, dt * 8); for (const q of this.mats) q.opacity = this.alpha; }
     if (this.tag) { const z = clamp(d / 14, .8, 4.5); this.tag.scale.set(2.4 * z, .6 * z, 1); this.tag.position.y = m.wing + .55 + z * .2; this.tag.material.opacity = away ? .4 : clamp((d - 2) / 4, 0, 1) * .95; }
   }
 }
 
 /* --- sending --- */
 const r3 = v => Math.round(v * 1000) / 1000;
-function myState(now) {
+function myState(now, wallAtt = att) {
   const A0 = actNow(0), T = k.trick, spin = k.spin ? (k.oiled ? k.spin / P.oilT * Math.PI * 4 : k.spin * .22) : 0;
   return { t: Math.round(now), k: (k.grounded ? 1 : 0) | (boostKind() === 'mini3' ? 16 : 0) | (boostKind() ? 2 : 0) | (k.boost.nitro > 0 ? 8 : 0) | (mode === 'pause' ? 4 : 0), d: k.drift, r: T ? (T.gl ? 'g' : '') + (T.id ? T.g : 'F') + ':' + T.dir : A0 ? A0.id + (A0.aim == null ? '' : ':' + A0.aim) : k.cheer ? 'C:' + k.cheer.kind : '',
-    n: [k.x, k.y - (k.grounded ? k.sink : 0), k.z, att ? att.yaw : wrap(k.yaw + spin), att ? att.pitch : k.pitch, att ? att.roll : k.roll, k.vis, k.lean, k.wrot, k.open, k.speed, k.susp, T ? T.t / T.dur : A0 ? A0.u : k.cheer ? k.cheer.t / k.cheer.dur : 0].map(r3) };
+    n: [k.x, k.y - (k.grounded ? k.sink : 0), k.z, wallAtt ? wallAtt.yaw : wrap(k.yaw + spin), wallAtt ? wallAtt.pitch : k.pitch, wallAtt ? wallAtt.roll : k.roll, k.vis, k.lean, k.wrot, k.open, k.speed, k.susp, T ? T.t / T.dur : A0 ? A0.u : k.cheer ? k.cheer.t / k.cheer.dur : 0].map(r3) };
 }
 const dressed = () => outfit.body + outfit.main + outfit.accent + paints[vid].main + paints[vid].accent; let worn = dressed(), wornT = 0; const wearing = () => worn;                      // build, suit, trim, bodywork, bodywork trim: m#d62839#f4f1e8#ff6a1f#f4f1e8
 function netSend(now, force) {

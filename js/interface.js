@@ -109,6 +109,7 @@ function drawHud() {
   if (area === 'park') { $('time').textContent = score.toLocaleString('en-US'); $('lapinfo').textContent = 'Trick points' + (bestJump ? `, best jump ${bestJump.toLocaleString('en-US')}` : ''); }
   else { $('time').textContent = fmt(lapT); $('lapinfo').textContent = `Lap ${lap}` + (last ? `, last ${fmt(last)}` : '') + (best ? `, best ${fmt(best)}` : ''); }
   $('score').textContent = score && area !== 'park' ? `Tricks ${score.toLocaleString('en-US')}` : '';
+  $('place').textContent = racers.length ? `${ORD[placeNow()]} of ${racers.length + 1}` : '';
   if (touchOn) airButtons(!k.grounded && canTrick() && !!(k.launch || !k.hopping));
   const t = tier(), st = k.stand, high = k.glide ? k.y - ground(k.x, k.z).h : 0, b = Math.max(k.boost.mini, k.boost.pad, k.boost.trick) * (k.boost.nitro > 0 ? 0 : 1), one = VH.tiers < 2;
   const fill = k.glide ? clamp(high / 15, 0, 1) : k.wheelie ? 1 - k.wheelie / P.wheelieT : st ? Math.min(1, st / 75) : t === VH.tiers ? 1 : t === 2 ? k.charge3 / P.tier3 : t === 1 ? k.charge2 / P.tier2 : k.charge / P.tier1, col = k.glide ? '#ff2e88' : k.wheelie ? '#d6ff2b' : t === 3 ? '#a43bff' : t === 2 ? '#a43bff' : t === 1 ? (one ? '#19d3e6' : '#ffc21a') : st ? '#19d3e6' : '#f4eee0';

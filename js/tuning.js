@@ -134,7 +134,7 @@ const VEHICLES = {
 };
 let vid = load('skidloop.vehicle', 'kart'); if (!VEHICLES[vid]) vid = 'kart';
 let VH = VEHICLES[vid];
-const DEF = {}, P = {}, tuneKey = () => 'skidloop.tune' + (vid === 'kart' ? '' : '.' + vid), bestKey = () => 'skidloop.best3' + (vid === 'kart' ? '' : '.' + vid) + (road === 'asphalt' ? '' : '.' + road) + (haz.size || wx !== 'clear' ? '.h-' + [...haz, ...(wx === 'clear' ? [] : [wx])].sort().join('-') : '');
+let P = {}; const DEF = {}, tuneKey = () => 'skidloop.tune' + (vid === 'kart' ? '' : '.' + vid), bestKey = () => 'skidloop.best3' + (vid === 'kart' ? '' : '.' + vid) + (road === 'asphalt' ? '' : '.' + road) + (haz.size || wx !== 'clear' ? '.h-' + [...haz, ...(wx === 'clear' ? [] : [wx])].sort().join('-') : '');
 function loadParams() {
   for (const g of Object.values(TUNING)) for (const r of g) DEF[r[0]] = VH.set[r[0]] ?? r[2];
   Object.assign(P, DEF);

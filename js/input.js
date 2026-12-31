@@ -60,7 +60,7 @@ function readInput() {
   return inp;
 }
 let rumbleEnd = 0;
-function rumble(ms, strong, weak = strong) { try { rumbleEnd = performance.now() + ms; if (touchOn) navigator.vibrate?.(Math.min(60, ms * strong)); padObj?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {}); } catch {} }
+function rumble(ms, strong, weak = strong) { if (quiet) return; try { rumbleEnd = performance.now() + ms; if (touchOn) navigator.vibrate?.(Math.min(60, ms * strong)); padObj?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {}); } catch {} }
 addEventListener('keydown', e => {
   if (e.target.matches?.('input')) return;
   wakeAudio(); setTouch(false);

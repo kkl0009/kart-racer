@@ -60,7 +60,7 @@ const TAUNTS = {
   },
   bike: {
     right: { name: 'Look, no hands', dur: 140, keys: [[.16, { hips: [0, .02, 0], tor: [-.1, 0, 0], head: [-.05, 0, 0], h: [.4, .6, .3] }], [.3, { hL: [-.13, .34, .24], hR: [.13, .28, .26], wing: [.3], head: [-.1, .4, 0] }], [.56, { head: [-.1, -.4, 0] }], [.84, {}]], wave: [['head', 0, .1, 6, .3, .86]] },
-    down: { name: 'Spanked', dur: 130, keys: [[.18, { hips: [-.05, .3, -.2], tor: [.95, 0, 0], head: [-.55, -.5, 0], hR: [-.36, .42, -.42] }], [.84, {}]], wave: [['hR', 0, -.2, -5, .2, .84], ['hips', 0, .05, 5, .2, .84]] },
+    down: { name: 'Spanked', dur: 130, keys: [[.18, { hips: [.04, .3, -.12], tor: [.7, -.6, 0], head: [-.4, -.7, 0], hR: [-.075, .235, -.315] }], [.84, {}]], wave: [['hR', 0, -.3, -5, .2, .84], ['hR', 1, .2, -5, .2, .84], ['tor', 2, .05, 5, .2, .84]] },
   },
   trike: {
     right: { name: 'Air guitar', dur: 170, keys: [[.12, { tor: [-.2, .2, .1], head: [.1, .3, 0], hL: [.5, .52, .28], hR: [-.12, .2, .28], fL: [.36, -.4, .55] }], [.7, {}], [.78, { hR: [-.42, 1.0, .1], head: [-.4, 0, 0] }], [.88, { hR: [-.1, .16, .26], head: [.35, 0, 0] }]], wave: [['hR', 1, .12, 9, .1, .72], ['head', 0, .3, 6, .1, .72], ['hL', 0, .07, 3, .1, .72]] },
@@ -71,12 +71,12 @@ const TAUNTS = {
     down: { name: 'Talk to the hand', dur: 120, keys: [[.16, { tor: [-.05, 0, -.18], hL: [.8, .62, .14], head: [-.12, -.85, -.1] }], [.84, {}]], wave: [['hL', 1, .06, 4, .2, .84], ['head', 1, .1, 4, .2, .84]] },
   },
   pit: {
-    right: { name: 'Chicken', dur: 130, keys: [[.14, { hips: [0, .1, -.03], tor: [.12, 0, 0], head: [-.05, 0, 0], h: [.17, .4, .14], wing: [.6] }], [.86, {}]], wave: [['wing', 0, .75, 7, .12, .88], ['head', 0, .3, 7, .12, .88], ['hips', 1, .04, 7, .12, .88]] },
+    right: { name: 'Chicken', dur: 130, keys: [[.14, { hips: [0, .1, -.03], tor: [.12, 0, 0], head: [-.05, 0, 0], h: [.215, .44, .22], wing: [.62] }], [.86, {}]], wave: [['wing', 0, .5, 7, .12, .88], ['head', 0, .3, 7, .12, .88], ['hips', 1, .04, 7, .12, .88]] },
     down: { name: 'Tail feather', dur: 130, keys: [[.16, { hips: [0, .32, -.26], tor: [1.0, 0, 0], head: [-.5, .5, 0] }], [.5, { head: [-.5, -.5, 0] }], [.84, {}]], wave: [['hips', 0, .14, 7, .14, .86], ['tor', 2, .16, 7, .14, .86], ['veh', 2, .05, 7, .14, .86]] },
   },
   quad: {
     right: { name: 'Gun show', dur: 150, keys: [[.16, { hips: [0, .3, -.03], tor: [-.06, 0, 0], head: [0, .7, 0], h: [.42, 1.1, .02], wing: [1.1] }], [.44, {}], [.56, { head: [.1, -.7, 0] }], [.84, {}]], wave: [['hL', 1, .06, 5, .16, .84], ['hR', 1, .06, 5, .16, .84], ['tor', 2, .1, 2.5, .16, .84]] },
-    down: { name: 'King of the hill', dur: 140, keys: [[.16, { hips: [0, .32, -.03], tor: [-.1, 0, 0], head: [-.35, 0, 0], h: [.13, .68, .3], wing: [.8] }], [.72, {}], [.82, { h: [.52, 1.2, .05], wing: [0] }]], wave: [['hL', 2, .14, -7, .16, .74], ['hR', 2, .14, -7, .16, .74, .5], ['tor', 2, .07, 7, .16, .74], ['head', 2, .12, 3.5, .16, .74]] },
+    down: { name: 'King of the hill', dur: 140, keys: [[.16, { hips: [0, .32, -.03], tor: [-.1, 0, 0], head: [-.35, 0, 0], h: [.085, .7, .145], wing: [.55] }], [.72, {}], [.82, { h: [.52, 1.2, .05], wing: [0] }]], wave: [['hL', 2, .24, -8, .16, .74], ['hR', 2, .24, -8, .16, .74, .5], ['tor', 0, .03, 8, .16, .74], ['head', 2, .12, 3.5, .16, .74]] },
   },
 };
 /* Spun out on a slick: thrown about, then hands up, beating the controls, and a fist for whoever left it there. */
@@ -100,7 +100,7 @@ const CAGED = {
   for (const c of all) { let was = {}; c.keys = [[0, {}], ...c.keys.map(([u, q]) => { const n = { ...q }; for (const s of ['h', 'f']) if (s in n) { const v = n[s]; n[s + 'L'] ??= v; n[s + 'R'] ??= v && [-v[0], v[1], v[2]]; delete n[s]; } was = { ...was, ...n }; return [u, was]; }), [1, {}]]; c.parts = [...new Set([...Object.keys(was), ...(c.wave || []).map(w => w[0])])]; } }
 
 /* ---- who to be rude to. Today that is anyone else in your room. When there are more racers, add them to this list. ---- */
-const RIVALS = [() => [...net.ghosts.values()].filter(g => g.buf.length && g.root.visible).map(g => g.root.position)];
+const RIVALS = [() => [...net.ghosts.values()].filter(g => g.buf.length && g.root.visible).map(g => g.root.position), () => racers.length ? [me, ...racers.map(r => r.k)].filter(q => q !== k && !q.out) : []];
 function nearestRival(range = 40) { let best = null, d = range; for (const f of RIVALS) for (const p of f()) { const q = Math.hypot(p.x - k.x, p.z - k.z, (p.y - k.y) * 2); if (q < d) { d = q; best = p; } } return best; }
 const aimAt = p => p ? Math.round(wrap(Math.atan2(p.x - k.x, p.z - k.z) - k.yaw) / DEG) : null;      // + is to the left
 /* Somebody near: turn to them, arm out at them. Nobody near: held up high for all to see. */
@@ -134,6 +134,7 @@ function actPose(m, vehicle, pose, s, busy) {
 }
 /* ---- deciding what to do. Runs 60 times a second beside the physics ---- */
 let idleT = 0, idleWait = 150, idleWas = -1;
+const dareTo = dir => startAct('T:' + dir, (dir === 'left' ? BIRD : TAUNTS[vid][dir]).dur);
 function startAct(id, dur) { k.act = { id, t: 0, dur }; }
 function stepActs(inp) {
   const c = k.act, still = k.grounded && Math.abs(k.speed) < 1.5 && !k.spin && !k.out && !k.trick, waiting = still && !inp.accel && !inp.brake && !inp.drift && Math.abs(inp.stick || 0) < .3 && !(k.revving > 0);

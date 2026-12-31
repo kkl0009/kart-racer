@@ -5,13 +5,13 @@
    slide = the angle between them. In an outside drift the nose turns in
    first while the slide opens up, so the kart runs wide before it bites.
    ================================================================ */
-const k = {};
+let k = {}; const me = k;                                  // k is whoever is being driven right now: you, or for a moment one of the racers (racers.js)
 function resetKart(s = N - 14, l = 0) {
   const p = place(s, l), t = at(s), yaw = Math.atan2(t.tx, t.tz);
   Object.assign(k, {
     x: p.x, y: p.y, z: p.z, vy: 0, yaw, dir: yaw, speed: 0, limit: P.topSpeed, turn: 0,
     grounded: true, air: 0, hopping: false, drift: 0, driftT: 0, want: 0, armed: false, slide: 0, slip: 0, exit: 0, kick: 0, vis: 0,
-    charge: 0, charge2: 0, charge3: 0, cheer: null, act: null, pipe: null, on: null, wv: null, wall: 0,      // half pipe: in the air above one, the wall under the wheels, its directions, its slope
+    charge: 0, charge2: 0, charge3: 0, cheer: null, act: null, swing: null, burn: 0, pipe: null, on: null, wv: null, wall: 0,      // half pipe: in the air above one, the wall under the wheels, its directions, its slope
     boost: { mini: 0, pad: 0, trick: 0, nitro: 0 }, boostMax: 1, nos: k.nos || 0,      // nos: nitrous left, in percent. It survives being put back on the track
     launch: null, trickBuf: 0, trickDir: null, aimT: 0, aimDir: null, recent: 0, recentDir: null, trick: null, tricks: 0, began: 0, pts: 0, list: [], cA: 0, cB: 0, cWait: 0, combo: null, cBuf: 0, wob: 0, stand: 0, spin: 0, revWait: 0,
     kx: 0, kz: 0, surf: surfAt(((s % N) + N) % N), feat: null, s, l, sink: 0, wspin: 0, coat: 0, coatC: 0,
@@ -45,9 +45,9 @@ const canTrick = () => !k.out && (!k.glide || k.open > .7) && (!k.grounded || (k
 function clearRun() { k.tricks = k.began = k.pts = k.cA = k.cB = k.cWait = k.cBuf = k.recent = 0; k.list = []; k.combo = null; }
 function award(id, pts) { k.pts += pts * (k.list.includes(id) ? .5 : 1); k.list = [...k.list, id]; }      // repeats in the same jump count half
 function payOff(big) {
-  const extra = Math.max(0, k.pts - 1), n = k.list.length, won = Math.round(k.pts * 100 * (1 + .25 * (n - 1)) / 10) * 10; score += won; if (!quiet && won > bestJump) { bestJump = won; save(jumpKey(), won); }
+  const extra = Math.max(0, k.pts - 1), n = k.list.length, won = Math.round(k.pts * 100 * (1 + .25 * (n - 1)) / 10) * 10; if (!quiet) score += won; if (!quiet && won > bestJump) { bestJump = won; save(jumpKey(), won); }
   boost('trick', Math.round((big ? P.trickBigT : P.trickSmallT) + Math.min(60, extra * P.trickMoreT)));
-  if (!quiet && k.grounded && k.pts >= 2) cheer(k.pts); note(`Trick boost +${won}`, '#ffd23f');
+  if ((!quiet || k.npc) && k.grounded && k.pts >= 2) cheer(k.pts); note(`Trick boost +${won}`, '#ffd23f');
 }
 /* A quick celebration after landing something good. It is only for show: steering, sliding or taking off again ends it. */
 function cheer(pts) { const big = pts >= 4; k.cheer = { t: 0, dur: big ? 92 : 66, kind: big ? [1, 2, 4][Math.random() * 3 | 0] : [0, 3, 0][Math.random() * 3 | 0] }; }
@@ -57,7 +57,7 @@ function bail() {
   note('Bailed', '#ffb59a'); sfx('hit', .8); rumble(320, .8, .8); for (let i = 0; i < 8; i++) spark(k.x, k.y + .2, k.z, 0, 0, 0xfff2cf);
 }
 function openGlider() {
-  k.glide = 1; k.pitchIn = 0; k.trickBuf = 0; k.armed = false; endWheelie(); TC.level(); sfx('glide'); rumble(160, .2, .5);
+  k.glide = 1; k.pitchIn = 0; k.trickBuf = 0; k.armed = false; endWheelie(); if (!quiet) TC.level(); sfx('glide'); rumble(160, .2, .5);
   if (k.tricks) payOff(true); k.trick = null; clearRun();
 }
 function closeGlider() { if (k.glide) { k.glide = 0; k.launch = null; k.slide = 0; sfx('fold'); } }
@@ -93,7 +93,7 @@ function clearSpot(s) {                                    // a lane with nothin
 }
 function putBack() {
   let s = ((k.safe - 9) % N + N) % N; for (let i = 0; i < 12; i++) { const p = place(s, clearSpot(s)), g = ground(p.x, p.z); if (!g.pit && !g.zone && !g.feat) break; s = (s - 5 + N) % N; }
-  resetKart(s, clearSpot(s)); k.y += 2.6; k.grounded = false; k.air = 1; k.guard = 50; snapCam();
+  resetKart(s, clearSpot(s)); k.y += 2.6; k.grounded = false; k.air = 1; k.guard = 50; if (!quiet) snapCam();
 }
 function stepOut() {
   k.outT++; const v = k.speed * .01, nx = k.x + Math.sin(k.dir) * v, nz = k.z + Math.cos(k.dir) * v;
@@ -147,7 +147,7 @@ function stepKart(inp) {
   if (charging) {
     k.speed *= .8; k.stand++; endWheelie();
     k.yaw -= k.turn * 2.4 * DEG; k.dir = k.yaw; k.slide = 0;
-    if (k.stand === 75) sfx('tier', 1);
+    if (k.stand === 75) { sfx('tier', 1); rumble(90, .15, .5); }
   } else {
     if (k.stand >= 75 && inp.accel && !inp.brake) { boost('mini', P.standT); note('Standstill boost', '#58b0ff'); }
     k.stand = 0;
@@ -276,6 +276,7 @@ function stepKart(inp) {
 
   /* move */
   if (k.pipe) { flyPipe(inp, fast); return; }
+  if (k.swing) { k.yaw += k.swing.d; k.dir += k.swing.d; if (!--k.swing.n || !k.grounded) k.swing = null; }
   if (k.on && k.grounded) ridePipe(stick);
   const px = k.x, pz = k.z, v = k.speed * .01; let mx = Math.sin(k.dir) * v, mz = Math.cos(k.dir) * v;
   if (k.on && k.grounded) { const w = k.on, q = (mx * w.nx + mz * w.nz) * (1 - Math.cos(w.th)); mx -= w.nx * q; mz -= w.nz * q; }
@@ -306,10 +307,14 @@ function stepKart(inp) {
   }
   if (k.grounded && g.pipe && g.pipe.d > PIPE.lip - .06 && g.h - k.y < 1.3) {
     const w = g.pipe, sg = Math.sign(k.speed || 1), o = (Math.sin(k.dir) * w.nx + Math.cos(k.dir) * w.nz) * sg, a = (Math.sin(k.dir) * w.tx + Math.cos(k.dir) * w.tz) * sg;
-    if (w.e > .85 && o > .1 && k.speed > P.topSpeed * .32) { k.y = g.h; launchPipe(w, o, a, w.f.park ? g.park.a : g.s); return; }
-    const over = w.d - PIPE.lip + .06; k.x -= w.nx * over; k.z -= w.nz * over; if (o > 0) { const h = Math.atan2(w.tx * a * sg, w.tz * a * sg); k.dir += wrap(h - k.dir) * .3; k.yaw += wrap(h - k.yaw) * .3; } g = ground(k.x, k.z);
+    if (w.e > .2 && o > .1 && k.speed > P.topSpeed * .32) { k.y = g.h; launchPipe(w, o, a, w.f.park ? g.park.a : g.s); return; }
+    const over = Math.min(w.d - PIPE.lip + .06, .25 + Math.max(0, o) * Math.abs(k.speed) * .0105); k.x -= w.nx * over; k.z -= w.nz * over; if (o > 0) { const h = Math.atan2(w.tx * a * sg, w.tz * a * sg); k.dir += wrap(h - k.dir) * .3; k.yaw += wrap(h - k.yaw) * .3; } g = ground(k.x, k.z);
   }
-  if (g.h - k.y > (g.pipe ? 1.3 : .55)) {                                   // ran into the side or back of a ramp
+  if (!k.grounded && g.pipe && g.pipe.d < PIPE.lip) for (let i = 0; i < 6 && g.pipe && g.h - k.y > .02; i++) {      // flew into the curve: come to rest on its face, straight out from where it was touched
+    const q = g.pipe, d = g.h - k.y, s = Math.sin(q.th), c = Math.cos(q.th); k.x -= q.nx * d * s * c; k.z -= q.nz * d * s * c; k.y += d * c * c; g = ground(k.x, k.z);
+  }
+  if (g.pipe && g.h - k.y > 1.3) { k.x = px; k.z = pz; bump(g.pipe.nx, g.pipe.nz); g = ground(px, pz); }      // the back of the wall
+  else if (g.h - k.y > .55 && !g.pipe) {                                   // ran into the side or back of a ramp
     const f = g.feat, pk = f?.park, wasL = pk ? parkLocate(px, pz).o : locate(px, pz).l, nowL = pk ? g.park.o : g.l, side = f ? Math.sign(wasL - f.l) : 0, tx = pk ? g.park.tx : g.p.tx, tz = pk ? g.park.tz : g.p.tz;
     if (f && Math.abs(wasL - f.l) >= f.w) {                 // came from beside it: glance off and keep going
       const out = f.w + .06 - Math.abs(nowL - f.l); k.x += -tz * side * out; k.z += tx * side * out; bump(-tz * side, tx * side);
@@ -324,6 +329,8 @@ function stepKart(inp) {
   if (k.grounded) {
     const fall = k.y + (k.vy - P.gravity) * .01;
     if (fall > g.h + .05) {
+      const w = k.on, sg = Math.sign(k.speed || 1), o = w ? (Math.sin(k.dir) * w.nx + Math.cos(k.dir) * w.nz) * sg : 0;
+      if (w && w.d > 1.6 && o > .05 && k.speed > P.topSpeed * .32) { launchPipe(w, o, (Math.sin(k.dir) * w.tx + Math.cos(k.dir) * w.tz) * sg, w.f.park ? parkLocate(k.x, k.z).a : k.s); return; }      // the wall ran out while climbing it: that is a jump too, and it brings you back over the road
       k.grounded = false; k.air = 1; k.y = fall; k.vy -= P.gravity;
       k.launch = k.feat && k.feat.type !== 'pad' ? k.feat : null;
     } else { k.vy = clamp((g.h - k.y) * 100, -60, 60); k.y = g.h; }
@@ -369,21 +376,24 @@ function stepKart(inp) {
    then shortened to follow the curve, and gravity slowly turns you back down it. */
 function ridePipe(stick) {
   const w = k.on, s = Math.sin(w.th), o = (Math.sin(k.dir) * w.nx + Math.cos(k.dir) * w.nz) * Math.sign(k.speed || 1), turn = Math.cos(k.dir) * w.nx - Math.sin(k.dir) * w.nz, out = -stick * turn;
-  if (o > -.35) { const d = -Math.sign(turn || 1) * Math.sign(k.speed || 1) * s * (out > .25 ? .1 : .6) * DEG; k.yaw += d; k.dir += d; }
+  const left = (Math.sin(k.dir) * w.tx + Math.cos(k.dir) * w.tz) * Math.sign(k.speed || 1) > 0 ? w.f.len - w.t : w.t;
+  const reach = o > .12 ? (PIPE.lip - w.d) * 1.3 / o : 99;            // how far on before you top the wall, at this angle
+  if (left < 26 && o > -.3 && w.d > .25 && reach > left - 3) { const d = -Math.sign(turn || 1) * Math.sign(k.speed || 1) * 2.3 * smooth((26 - left) / 12) * DEG; k.yaw += d; k.dir += d; }      // the wall is about to run out: roll back down to the road with your speed
+  else if (o > -.35) { const d = -Math.sign(turn || 1) * Math.sign(k.speed || 1) * s * (out > .25 ? .1 : .6) * DEG; k.yaw += d; k.dir += d; }
   k.speed = Math.max(0, k.speed - s * o * (o > 0 ? .5 : .3) * Math.sign(k.speed || 1)) || k.speed;
 }
 function launchPipe(w, o, a, u) {
-  const q = clamp((o * k.speed - 8) / 42, 0, 1), T = Math.round(lerp(46, 82, q)), sa = Math.sign(a) || 1, room = (sa > 0 ? w.f.s + w.f.len - u : u - w.f.s) - 9, go = Math.abs(a) * k.speed * .0082;
+  const q = clamp((o * k.speed - 8) / 42, 0, 1), T = Math.round(lerp(46, 82, q) * (.4 + .6 * w.e) * lerp(.45, 1, clamp(w.d / PIPE.lip, 0, 1))), sa = Math.sign(a) || 1, go = Math.abs(a) * k.speed * .0095, end = u + sa * go * T, past = sa > 0 ? end > w.f.s + w.f.len - 7 : end < w.f.s + 7;      // past: the jump carries you off the end of the wall, so come down on the road instead
   if (k.drift) endDrift(true); k.armed = false; endWheelie(); clearRun(); k.trick = null;
-  k.pipe = { ...w, sa, t: 0, T, p0: Math.asin(clamp(o, 0, 1)), p1: -clamp(Math.asin(clamp(o, 0, 1)) * .8, .3, .7), v: go * clamp(room / (go * T + .01), .3, 1), d1: room > 6 ? PIPE.lip * .84 : -2.4 };
+  k.pipe = { ...w, d0: Math.min(w.d, PIPE.lip + .1), sa, t: 0, T, p0: Math.asin(clamp(o, 0, 1)), p1: past ? -.16 : -clamp(Math.asin(clamp(o, 0, 1)) * .8, .3, .7), v: go, d1: past ? -2.6 : PIPE.lip * .84 };
   k.grounded = false; k.hopping = false; k.air = 1; k.vy = P.gravity * T / 2; k.launch = { type: 'pipe', big: true }; k.feat = null; k.slide = 0; if (!quiet) { sfx('lip'); rumble(150, .3, .6); for (let i = 0; i < 6; i++) puff(k.x + Math.random() - .5, k.y, k.z + Math.random() - .5, 0xf2ece0, .8); }
 }
 function flyPipe(inp, fast) {
   const w = k.pipe, u = Math.min(1, ++w.t / w.T), e = smooth(u); k.air++; k.vy = Math.max(-120, k.vy - P.gravity); k.y += k.vy * .01; k.kx = k.kz = 0;
-  k.x += w.tx * w.sa * w.v; k.z += w.tz * w.sa * w.v; const d = w.f.side * (w.f.park ? parkLocate(k.x, k.z).o : locate(k.x, k.z).l) - w.f.base, to = lerp(PIPE.lip + .1, w.d1, smooth((u - .15) / .85)) + .35 * Math.sin(Math.PI * u); k.x += w.nx * (to - d); k.z += w.nz * (to - d);
+  k.x += w.tx * w.sa * w.v; k.z += w.tz * w.sa * w.v; const L = w.f.park ? parkLocate(k.x, k.z) : locate(k.x, k.z), d = w.f.side * (w.f.park ? L.o : L.l) - w.f.base; { const q = w.f.park ? L : L.p; w.tx = q.tx; w.tz = q.tz; w.nx = -q.tz * w.f.side; w.nz = q.tx * w.f.side; } const to = lerp(w.d0, w.d1, smooth((u - .15) / .85)) + .35 * Math.sin(Math.PI * u); k.x += w.nx * (to - d); k.z += w.nz * (to - d);
   const p = lerp(w.p0, w.p1, e), c = Math.cos(p) * w.sa, s = Math.sin(p); k.yaw = k.dir = Math.atan2(w.tx * c + w.nx * s, w.tz * c + w.nz * s); k.wv = w; k.wall = lerp(PIPE.th, Math.asin(clamp(w.d1 / PIPE.R, 0, 1)), smooth((u - .55) / .45)); k.pitch *= .8; k.roll *= .8; k.slip = 0; k.squash *= .82; k.lean *= .9;
   const g = ground(k.x, k.z); k.s = g.s; k.l = g.l; if (k.y > g.h || u < .3) return;
-  k.pipe = null; k.vy *= .4; land(g, inp, fast); k.on = g.pipe; if (!g.pipe) k.wall = 0;
+  k.pipe = null; k.vy *= .4; land(g, inp, fast, true); k.on = g.pipe; if (!g.pipe) k.wall = 0;
 }
 /* how the body sits on the wall: the flat heading wrapped back round the curve */
 const wq = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), r: new THREE.Quaternion(), e: new THREE.Euler(), y: new THREE.Vector3(0, 1, 0) };
@@ -392,8 +402,12 @@ function wallTilt(yaw, th, w) {
   wq.q.setFromRotationMatrix(wq.m.makeBasis(x, up, t.normalize())); wq.e.setFromQuaternion(wq.q, 'YXZ'); return wq.q.premultiply(wq.r.setFromAxisAngle(wq.y, -yaw));
 }
 let att = null;                                            // yaw, pitch and roll on a wall, as friends should see them
-function land(g, inp, fast) {
+function land(g, inp, fast, lined) {
   closeGlider();
+  if (g.pipe && !lined && g.pipe.th > .15 && k.vy < -14 && k.speed > 10) {        // dropped onto the wall: some of the fall turns into rolling down it. The nose swings round over a few frames
+    const w = g.pipe, a = Math.sin(k.dir) * w.tx + Math.cos(k.dir) * w.tz, o = (Math.sin(k.dir) * w.nx + Math.cos(k.dir) * w.nz) * k.speed, down = o * Math.cos(w.th) + k.vy * Math.sin(w.th) * .7;
+    k.swing = { n: 14, d: clamp(wrap(Math.atan2(w.tx * a * k.speed + w.nx * down, w.tz * a * k.speed + w.nz * down) - k.dir), -.75, .75) / 14 };
+  }
   const impact = -k.vy, wasHop = k.hopping, long = k.air;
   k.y = g.h; k.vy = 0; k.grounded = true; k.hopping = false; k.air = 0; k.big = !!k.launch?.big; k.launch = null; if (g.surf === 'shallow' && k.surf !== 'shallow' && impact > 12) { splash(18, 1.2); sfx('splash'); } k.surf = g.surf; k.feat = g.feat; if (!quiet) landSound(impact);
   k.squash = clamp(impact / 60, 0, .55); k.suspV += clamp(impact / 60, 0, .9) * .075;
