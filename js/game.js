@@ -87,7 +87,7 @@ function tick(inp) {
   } else {
     if (k.goT && !--k.goT) $('big').textContent = '';
     if (inp.recoverHit) recover();
-    const on = k.surf; motor.gas = inp.accel ? 1 : 0; motor.brake = inp.brake && !inp.accel ? 1 : 0; stepKart(inp); stepCheer(); stepNitro(); stepRacers(); lapT++;
+    const on = k.surf; motor.gas = inp.accel ? 1 : 0; motor.brake = inp.brake && !inp.accel ? 1 : 0; if (k.down) motor.gas = motor.brake = 0; if (inp.kickHit) kick(inp.stick < -.3 ? 'left' : 'right'); stepKick(); stepKart(inp); stepCheer(); stepNitro(); stepRacers(); lapT++;
     if (road === 'mixed' && k.surf !== on && k.grounded && !k.feat && ALL[k.surf] && k.surf !== shownSurf) { shownSurf = k.surf; if (!noteT) note(ALL[k.surf].name, '#fff8e8'); }
     const sec = Math.floor(k.s / N * GATES);
     if (Math.abs(k.l) < HALF + 1) { if (sec === gate + 1 || (gate === 0 && sec === 2)) gate = sec; else if (sec === 0 && gate === GATES - 1) { gate = 0; last = lapT; if (!mixedLap && (!best || lapT < best)) { best = lapT; save(bestKey(), best); note('Best lap', '#ffd23f'); } lap++; lapT = 0; mixedLap = false; } }
@@ -98,6 +98,7 @@ function tick(inp) {
 function stepCam(inp) {
   const w = k.pipe || (k.wall > .15 ? k.wv : null), along = w && Math.atan2(w.tx * Math.sign(Math.sin(k.dir) * w.tx + Math.cos(k.dir) * w.tz || 1), w.tz * Math.sign(Math.sin(k.dir) * w.tx + Math.cos(k.dir) * w.tz || 1));
   const mid = w ? along + wrap(k.dir - along) * .3 : k.speed < 0 ? k.yaw : k.dir + wrap(k.yaw - k.dir) * .3;
+  if (k.down) { camS.ky += (k.down.y - .2 - camS.ky) * .12; camS.fov += (P.fov - camS.fov) * .09; camS.back = 0; return; }
   if (k.out) { camS.yaw += wrap(k.dir - camS.yaw) * .02; camS.fov += (P.fov - camS.fov) * .09; return; }
   camS.yaw += wrap(mid - camS.yaw) * P.camFollow; camS.ky += (k.y - camS.ky) * (k.grounded ? .28 : k.glide ? .2 : .16);
   camS.oy -= (inp.camX || 0) * 3.3 * DEG + drag.x; camS.op = clamp(camS.op + (inp.camY || 0) * 2.1 * DEG + drag.y, -.42, 1.2); camIdle = inp.camX || inp.camY || drag.x || drag.y || drag.on ? 0 : camIdle + 1; drag.x = drag.y = 0;

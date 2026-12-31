@@ -6,7 +6,7 @@
    think(). They look down the road, pick a lane, steer at a point ahead,
    drift the long corners and do tricks when there is air for one.
    Nobody is perfect: each misjudges a few hazards every lap.
-   They only race on the test loop, and sit out while you are in a room.
+   They only race on the test loop, and sit out while others are in your room.
    ================================================================ */
 const CREW = [      // skill = share of top speed, nerve = how much they fancy ramps, walls and big tricks
   { name: 'Moxie', v: 'pit', skill: .985, nerve: .9, body: 'f', suit: ['#ff4f9a', '#262b2e'], paint: ['#8ac926', '#262b2e'] },
@@ -27,13 +27,13 @@ class Racer {
     this.g = new Ghost(c.name, true); this.g.color = c.suit[0]; this.g.paint = { main: c.paint[0], accent: c.paint[1] }; this.g.build(c.v, cleanLook({ body: c.body, main: c.suit[0], accent: c.suit[1] })); this.g.label(c.name);
     this.shade = blob.clone(); this.shade.material = blob.material.clone(); scene.add(this.shade); this.big = 1;
   }
-  dispose() { this.g.drop(); scene.remove(this.shade); this.shade.material.dispose(); }
+  dispose() { seatRider(this.g.m); this.g.drop(); scene.remove(this.shade); this.shade.material.dispose(); }
   line(i, n) {                                              // onto the grid, in two staggered columns round you
     const row = i >> 1, s = N - 14 + (row === 0 ? 9 : row === 1 ? 1.5 : -7), l = (i % 2 ? 1 : -1) * (row === 1 ? 6.4 : 3.6); this.drive(() => { resetKart(s, l); k.nos = rnd(0, 40); });
     Object.assign(this, { prog: ahead(s), was: s, lane: l, wander: rnd(0, 9), nextLook: i * 2, holding: 0, ask: null, react: 8, stuck: 0, plan: null, planAt: -1, err: {}, lap: 0, rev: [20, 30, 45, 55, 70, 0][Math.random() * 6 | 0], prev: null, cur: null, dare: 200, glideFor: 0, slack: 0 }); this.state(); this.state();
   }
   drive(f) {                                                // do something as this racer
-    const was = [k, vid, VH, P, quiet, bigMini]; k = this.k; vid = this.v; VH = VEHICLES[vid]; P = this.P; quiet = true; bigMini = this.big;
+    const was = [k, vid, VH, P, quiet, bigMini]; if (k === me) meVid = vid; k = this.k; vid = this.v; VH = VEHICLES[vid]; P = this.P; quiet = true; bigMini = this.big;
     try { return f(); } finally { this.big = bigMini; [k, vid, VH, P, quiet, bigMini] = was; }
   }
   /* ---- looking ahead ---- */
@@ -95,16 +95,20 @@ class Racer {
     if (--this.dare < 0 && k.grounded && !k.drift && !k.wheelie && !k.act && !k.spin && !k.feat && Math.abs(bend) < .3 && Math.hypot(me.x - k.x, me.z - k.z) < 11 && ahead(me.s - k.s) < 3) { this.dare = rnd(700, 2200); dareTo(['left', 'left', 'right', 'down'][Math.random() * 4 | 0]); }
     return inp;
   }
+  grudge() {                                                // sometimes one of them lashes out at whoever is alongside
+    if (lapT < 420 || !canKick() || k.drift || k.act || this.plan) return; const t = kickable(.92); if (!t) return;
+    if (Math.random() < (t.q === me ? .011 : .035) * (.4 + this.c.nerve)) kick();
+  }
   clear(d) { const g = ground(k.x + Math.sin(k.dir) * d, k.z + Math.cos(k.dir) * d); return !g.pit && !g.zone && Math.abs(g.l) < HALF; }
   /* ---- one step ---- */
   step(waiting) {
     this.drive(() => {
       const gap = this.prog - myProg; P.topSpeed = this.top * this.c.skill * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
       if (waiting) { stepKart(IDLE); k.speed = 0; k.revving = this.rev && count < 175 - this.rev * 1.2 ? Math.min(99, 175 - count) : 0; }
-      else { k.revving = 0; stepKart(this.think()); stepCheer(); }
+      else { k.revving = 0; stepKick(); const inp = k.down ? IDLE : this.think(); if (k.down) { this.holding = 0; this.ask = null; } else this.grudge(); stepKart(inp); stepCheer(); }
       if (k.oiled && k.spin && k.act?.id !== 'M:0') startAct('M:0', MAD.dur);
       if (k.act) { const a = k.act; if (a.id === 'T:left') a.aim = aimAt(nearestRival()); if (++a.t >= a.dur || k.trick || k.out || k.glide || (a.id[0] === 'T' && (k.drift || k.wheelie || k.spin || k.wob))) k.act = null; }
-      if (!waiting && !k.out && !k.spin) {                  // stuck, or facing the wrong way: start again from clear road
+      if (!waiting && !k.out && !k.spin && !k.down) {                  // stuck, or facing the wrong way: start again from clear road
         const t = at(k.s); this.stuck = Math.abs(k.speed) < 9 || Math.sin(k.dir) * t.tx + Math.cos(k.dir) * t.tz < -.15 || Math.abs(k.l) > HALF + 16 ? this.stuck + 1 : Math.max(0, this.stuck - 2);
         if (this.stuck > 150) { this.stuck = 0; this.holding = 0; const n = k.nos; resetKart(k.s, clearSpot(k.s)); k.nos = n; this.lane = k.l; }
       }
@@ -112,7 +116,7 @@ class Racer {
       const d = ahead(k.s - this.was); this.prog += d; if (this.was > N * .8 && k.s < N * .2) { this.lap++; this.err = {}; this.wander = rnd(0, 9); } this.was = k.s; this.state(); this.fx();
     });
   }
-  state() { this.drive(() => { this.prev = this.cur; let a = null; if (k.wall > .01 && k.wv) { wallTilt(k.yaw, k.wall, k.wv); a = { yaw: wq.e.y, pitch: wq.e.x, roll: wq.e.z }; } const q = myState(performance.now(), a), o = { k: q.k, d: q.d, tr: q.r }; NUMS.forEach((n, i) => o[n] = q.n[i]); this.cur = o; this.prev ??= o; }); }
+  state() { this.drive(() => { this.prev = this.cur; let a = null; if (k.wall > .01 && k.wv) { wallTilt(k.yaw, k.wall, k.wv); a = { yaw: wq.e.y, pitch: wq.e.x, roll: wq.e.z }; } const q = myState(performance.now(), a), o = { k: q.k, d: q.d, tr: q.r, down: k.down }; NUMS.forEach((n, i) => o[n] = q.n[i]); this.cur = o; this.prev ??= o; }); }
   fx() {                                                    // a lighter version of what your own wheels throw up
     if (Math.hypot(k.x - cam.position.x, k.z - cam.position.z) > 75) return; chargeFx(this.g.m); if (!k.grounded) return;
     const m = this.g.m, sy = Math.sin(k.yaw), cy = Math.cos(k.yaw), t = tier(), c = TIERS[t], R = ALL[surfFx()];
@@ -123,13 +127,13 @@ class Racer {
   }
   draw(al, now, dt) {
     const a = this.prev, c = this.cur, g = this.g; if (!c) return; const jump = Math.hypot(c.x - a.x, c.z - a.z) > 5, u = jump ? 1 : al, v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(c.yaw - a.yaw) * u : lerp(a[n], c[n], u); if (c.p < a.p || a.tr !== c.tr) v.p = c.p;
-    const far = Math.hypot(v.x - cam.position.x, v.z - cam.position.z); g.root.visible = far < (coarse ? 130 : 230); this.shade.visible = false; if (!g.root.visible) return; g.show(v, c, now, dt);
+    const far = Math.hypot(v.x - cam.position.x, v.z - cam.position.z); g.root.visible = far < (coarse ? 130 : 230); this.shade.visible = false; if (!g.root.visible) { seatRider(g.m); return; } c.al = u; g.show(v, c, now, dt);
     const casts = !coarse && far < 26; if (casts !== this.casts) { this.casts = casts; g.m.root.traverse(o => { if (o.isMesh) o.castShadow = casts; }); }      // real shadows close up, a soft spot further away
-    if (g.tag) g.tag.visible = far < 45; const q = ground(v.x, v.z), hi = v.y - q.h; if (far < 90 && !q.pit && !q.pipe && (!this.casts || hi > .15)) { this.shade.visible = true; this.shade.position.set(v.x, q.h + .06, v.z); this.shade.scale.setScalar(1.05 - Math.min(.4, hi * .08)); }
+    if (g.tag) g.tag.visible = far < 45 && !c.down; const q = ground(v.x, v.z), hi = v.y - q.h; if (far < 90 && !q.pit && !q.pipe && (!this.casts || hi > .15)) { this.shade.visible = true; this.shade.position.set(v.x, q.h + .06, v.z); this.shade.scale.setScalar(1.05 - Math.min(.4, hi * .08)); }
   }
 }
 /* ---- the field ---- */
-const racing = () => racerCount > 0 && area === 'loop' && !net.room && !net.busy;
+const racing = () => racerCount > 0 && area === 'loop' && !(net.room && net.ghosts.size) && !net.busy;      // alone in a room still counts as alone
 function fieldRacers() {                                    // make or remove racers so the right number are there
   const want = racing() ? racerCount : 0; if (racers.length === want) return; racers.splice(want).forEach(r => r.dispose()); while (racers.length < want) racers.push(new Racer(CREW[racers.length]));
 }
@@ -144,7 +148,7 @@ let knocked = 0;
 function jostle() {                                         // nobody drives through anybody: they lean each other aside
   const all = [me, ...racers.map(r => r.k)]; if (knocked) knocked--;
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-    const a = all[i], b = all[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d > 1.5 || d < .01 || Math.abs(a.y - b.y) > 1.1 || a.out || b.out || a.pipe || b.pipe || a.guard > 20 || b.guard > 20) continue;
+    const a = all[i], b = all[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d > 1.5 || d < .01 || Math.abs(a.y - b.y) > 1.1 || a.out || b.out || a.down || b.down || a.pipe || b.pipe || a.guard > 20 || b.guard > 20) continue;
     const q = (1.5 - d) * .055 / d; a.kx -= dx * q; a.kz -= dz * q; b.kx += dx * q; b.kz += dz * q;
     if (a === me && !knocked) { knocked = 40; sfx('hit', .35); rumble(110, .3, .4); for (let n = 0; n < 5; n++) spark((a.x + b.x) / 2, a.y + .5, (a.z + b.z) / 2, Math.sin(a.dir) * a.speed * .4, Math.cos(a.dir) * a.speed * .4, 0xffe2a8, .8); }
   }

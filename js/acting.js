@@ -110,8 +110,8 @@ function rudeness(u, aim) {
   const turn = clamp(a * .6, -1.05, 1.05), dir = a * .92, r = .42 + jab; return { w, p: { [n]: [sd * .16 * Math.cos(turn) + Math.sin(dir) * r, .8, -sd * .16 * Math.sin(turn) + Math.cos(dir) * r], tor: [0, turn, 0], head: [0, clamp(a - turn, -1.25, 1.25), 0], finger: on } };
 }
 /* ---- which clip an id stands for. The same short ids travel to other players. ---- */
-function findClip(id, vehicle) { const [g, n] = id.split(':'); return g === 'I' ? IDLES[vehicle][n] : g === 'T' ? (n === 'left' ? BIRD : TAUNTS[vehicle][n]) : g === 'M' ? MAD : g === 'O' ? (vehicle === 'buggy' ? CAGED : PANIC)[n] : null; }
-const ACT_ID = /^(I:[01]|T:(left|right|down)|M:0|O:(pit|water|lava))$/;
+function findClip(id, vehicle) { const [g, n] = id.split(':'); return g === 'I' ? IDLES[vehicle][n] : g === 'T' ? (n === 'left' ? BIRD : TAUNTS[vehicle][n]) : g === 'K' ? KICKS[vehicle][n] : g === 'M' ? MAD : g === 'O' ? (vehicle === 'buggy' ? CAGED : PANIC)[n] : null; }
+const ACT_ID = /^(I:[01]|[TK]:(left|right)|T:down|M:0|O:(pit|water|lava))$/;
 /* Lays the current clip over the pose the rider would have anyway. Changes from one to another are blended. */
 function actPose(m, vehicle, pose, s, busy) {
   const now = s.now || 0, M = m.acting ||= { key: '', t0: 0, last: null, from: null }, S = [0, ...SEATS[vehicle].hips], put = (q, v) => v.map((n, i) => 'hips hL hR fL fR'.includes(q) ? n + S[i] : n);
@@ -137,13 +137,13 @@ let idleT = 0, idleWait = 150, idleWas = -1;
 const dareTo = dir => startAct('T:' + dir, (dir === 'left' ? BIRD : TAUNTS[vid][dir]).dur);
 function startAct(id, dur) { k.act = { id, t: 0, dur }; }
 function stepActs(inp) {
-  const c = k.act, still = k.grounded && Math.abs(k.speed) < 1.5 && !k.spin && !k.out && !k.trick, waiting = still && !inp.accel && !inp.brake && !inp.drift && Math.abs(inp.stick || 0) < .3 && !(k.revving > 0);
+  const c = k.act, still = k.grounded && !k.down && Math.abs(k.speed) < 1.5 && !k.spin && !k.out && !k.trick, waiting = still && !inp.accel && !inp.brake && !inp.drift && Math.abs(inp.stick || 0) < .3 && !(k.revving > 0);
   if (c) {
     const g = c.id[0], off = k.trick || k.out || k.glide || (!k.grounded && k.air > 14);
     if (off || (g === 'T' && (k.drift || k.wheelie || k.spin || k.wob)) || (g === 'I' && !waiting) || ++c.t >= c.dur) { k.act = null; idleT = 0; idleWait = 90 + Math.random() * 150; }
   }
   if (k.oiled && k.spin && k.act?.id !== 'M:0') startAct('M:0', MAD.dur);
-  if (mode !== 'title' && mode !== 'pause' && ['left', 'right', 'down'].includes(inp.trick) && k.grounded && !k.out && !k.spin && !k.wob && !k.drift && !k.wheelie && !k.wheelieWait && !canTrick() && !k.pipe && k.wall < .15 && !(k.act && /[TM]/.test(k.act.id[0]) && k.act.t < k.act.dur * .7)) {
+  if (mode !== 'title' && mode !== 'pause' && ['left', 'right', 'down'].includes(inp.trick) && k.grounded && !k.out && !k.spin && !k.wob && !k.drift && !k.wheelie && !k.wheelieWait && !canTrick() && !k.pipe && k.wall < .15 && !k.down && !(k.act && /[TMK]/.test(k.act.id[0]) && k.act.t < k.act.dur * .7)) {
     const t = inp.trick === 'left' ? BIRD : TAUNTS[vid][inp.trick]; startAct('T:' + inp.trick, t.dur); k.cheer = null; note(t.name, '#fff8e8');
   }
   if (k.act?.id === 'T:left') k.act.aim = aimAt(nearestRival());

@@ -11,7 +11,7 @@ function resetKart(s = N - 14, l = 0) {
   Object.assign(k, {
     x: p.x, y: p.y, z: p.z, vy: 0, yaw, dir: yaw, speed: 0, limit: P.topSpeed, turn: 0,
     grounded: true, air: 0, hopping: false, drift: 0, driftT: 0, want: 0, armed: false, slide: 0, slip: 0, exit: 0, kick: 0, vis: 0,
-    charge: 0, charge2: 0, charge3: 0, cheer: null, act: null, swing: null, burn: 0, pipe: null, on: null, wv: null, wall: 0,      // half pipe: in the air above one, the wall under the wheels, its directions, its slope
+    charge: 0, charge2: 0, charge3: 0, cheer: null, act: null, down: null, kickWait: 0, safe2: 0, landed: false, mark: null, swing: null, burn: 0, pipe: null, on: null, wv: null, wall: 0,      // half pipe: in the air above one, the wall under the wheels, its directions, its slope
     boost: { mini: 0, pad: 0, trick: 0, nitro: 0 }, boostMax: 1, nos: k.nos || 0,      // nos: nitrous left, in percent. It survives being put back on the track
     launch: null, trickBuf: 0, trickDir: null, aimT: 0, aimDir: null, recent: 0, recentDir: null, trick: null, tricks: 0, began: 0, pts: 0, list: [], cA: 0, cB: 0, cWait: 0, combo: null, cBuf: 0, wob: 0, stand: 0, spin: 0, revWait: 0,
     kx: 0, kz: 0, surf: surfAt(((s % N) + N) % N), feat: null, s, l, sink: 0, wspin: 0, coat: 0, coatC: 0,
@@ -107,6 +107,7 @@ function stepOut() {
 function stepKart(inp) {
   if (k.out) { stepOut(); return; }
   if (k.guard) k.guard--;
+  if (k.down) inp = coasting();
   const stick = k.oiled ? 0 : inp.stick;
   k.turn += (stick - k.turn) * P.steerResp; k.vis += (stick - k.vis) * .2;
   if (k.spin > 0) { k.spin--; inp = { ...inp, accel: false, drift: false, driftHit: false, cell: false, stick: k.oiled ? 0 : inp.stick }; k.speed *= k.spinKeep; if (!k.spin) { k.oiled = 0; k.spinKeep = .9; } }

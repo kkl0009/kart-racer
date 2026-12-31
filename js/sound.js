@@ -85,6 +85,8 @@ function sfx(n, v = 1) {
   if (n === 'boost') { hiss(500, 2600, clamp(v / 60, .35, 1.3), .55); tone(110, 240, .3, 'sawtooth', .12); }
   if (n === 'tier') { const f = [0, 740, 990, 1240][v] || 740; tone(f, f * 1.01, .09, 'square', .07); tone(f * 1.5, f * 1.51, .14, 'square', .07, .07); }
   if (n === 'lip') { hiss(260, 1700, .32, .5); shot('susp', .3, 1.35); }
+  if (n === 'swing') hiss(500, 1500, .16, .4);
+  if (n === 'boot') { shot('knock', .95 * v, .72); shot('susp', .6 * v, .8); tone(150, 55, .16, 'triangle', .3 * v); }
   if (n === 'gust') hiss(350, 1300, .4, .35);
   if (n === 'trick') { const v2 = 1 + (Math.min(v, 4) - 1) * .19; tone(520 * v2, 1040 * v2, .16, 'triangle', .2); tone(780 * v2, 1560 * v2, .18, 'triangle', .14, .08); }
   if (n === 'hit') { shot('knock', .75 * clamp(v, .35, 1), .9 + Math.random() * .2); shot('susp', .4 * clamp(v, .35, 1), 1.2); if (v > .45) shot('scrape', .22 * v, 1.1, .04); }

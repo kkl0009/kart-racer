@@ -110,3 +110,5 @@ button.go{font:400 25px/1 "Permanent Marker",cursive;color:var(--ink);background
 @media(max-height:480px){#pause h1{font-size:38px}}
 
 #place{display:block;color:var(--acid);font-weight:800;font-size:22px;line-height:1.15}#place:empty{display:none}.touch #place{font-size:16px}
+#tkick{right:206px;bottom:96px;width:72px;height:72px}#touch #tkick{background:var(--tang)}
+#kickhint{position:absolute;left:50%;bottom:17%;transform:translateX(-50%) skewX(-7deg);background:#141217d4;color:var(--acid);border-left:6px solid var(--tang);padding:6px 16px;font-weight:800;font-size:22px;white-space:pre}#kickhint:empty{display:none}

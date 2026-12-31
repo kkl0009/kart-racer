@@ -3,11 +3,12 @@
    INPUT  Xbox controller first, keyboard as a fallback
    ================================================================ */
 const BTN = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D-up', 'D-down', 'D-left', 'D-right', 'Xbox'];
-const ACTIONS = { accel: ['Accelerate', [0]], brake: ['Brake, reverse', [1, 6]], drift: ['Hop and drift', [7]], cell: ['Nitrous (hold)', [4]], look: ['Look behind', [2]], trickA: ['Trick button 1 (in the air)', [2]], trickB: ['Trick button 2 (in the air)', [3]] };
+const ACTIONS = { accel: ['Accelerate', [0]], brake: ['Brake, reverse', [6]], drift: ['Hop and drift', [7]], cell: ['Nitrous (hold)', [4]], look: ['Look behind', [2]], kick: ['Kick a racer beside you', [1]], trickA: ['Trick button 1 (in the air)', [2]], trickB: ['Trick button 2 (in the air)', [3]] };
 const AIR = ['trickA', 'trickB'], GROUND = ['look'];      // these pairs may share a button, since they never apply together
 const defMap = () => Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, [...v[1]]]));
 let map = { ...defMap(), ...load('skidloop.map2', {}) };
-const KEYS = { accel: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], drift: ['Space'], cell: ['ShiftLeft', 'ShiftRight'], look: ['KeyC'], trickA: ['KeyQ'], trickB: ['KeyE'] };
+if (!load('skidloop.map2', {}).kick) { if (map.brake.includes(1)) map.brake = map.brake.length > 1 ? map.brake.filter(q => q !== 1) : [6]; if (Object.entries(map).some(([a, q]) => a !== 'kick' && q.includes(1))) map.kick = []; }      // B used to be a second brake
+const KEYS = { accel: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], drift: ['Space'], cell: ['ShiftLeft', 'ShiftRight'], look: ['KeyC'], kick: ['KeyF'], trickA: ['KeyQ'], trickB: ['KeyE'] };
 const KTRICK = { KeyI: 'up', KeyK: 'down', KeyJ: 'left', KeyL: 'right' };
 const down = new Set(), hit = new Set();
 let capture = null, padError = false, padWas = [], padObj = null, rsWas = false, camHold = false; const drag = { x: 0, y: 0, on: false };      // drag: looking around with the mouse or a finger
@@ -38,7 +39,7 @@ function readInput() {
   if (touchOn) {
     if (TC.steer) { inp.stick = TC.steer.v; inp.pitch = inp.aimY = TC.steer.p || 0; }
     inp.trickA ||= TC.held('t1') || TC.held('t3'); inp.trickB ||= TC.held('t2') || TC.held('t3');
-    inp.brake ||= TC.held('brake'); inp.drift ||= TC.held('drift'); inp.cell ||= TC.held('cell');
+    inp.brake ||= TC.held('brake'); inp.drift ||= TC.held('drift'); inp.cell ||= TC.held('cell'); inp.kick ||= TC.held('kick');
     inp.accel ||= mode === 'count' ? TC.held('drift') || TC.held('gas') : TC.held('gas') || (autoGas && !inp.brake);   // in the countdown, hold Drift to rev
   }
   if (edge(12)) inp.trick = 'up'; if (edge(13)) inp.trick = 'down'; if (edge(14)) inp.trick = 'left'; if (edge(15)) inp.trick = 'right';
@@ -101,6 +102,7 @@ function drawTouch() { $('touch').hidden = !touchOn || (mode !== 'race' && mode 
 /* in the air, Brake and Boost turn into the trick buttons */
 let airUi = null;
 function airButtons(on) { if (on === airUi) return; airUi = on; if (on && Math.abs(TC.steer?.p || 0) < .5) TC.level(); const a = $('tcell'), b = $('tbrake'); a.dataset.t = on ? 't1' : 'cell'; a.textContent = on ? 'Trick 1' : 'Nitro'; b.dataset.t = on ? 't2' : 'brake'; b.textContent = on ? 'Trick 2' : 'Brake'; $('tboth').hidden = !on; $('tlook').hidden = on; }
+function kickButton(on) { const e = $('tkick'); if (e.hidden === on) e.hidden = !on; }
 {
   const el = $('touch');
   const nearest = (x, y) => { let b = null, bd = 1e9; document.querySelectorAll('#touch .t:not([hidden])').forEach(e => { const q = e.getBoundingClientRect(), d = Math.hypot(x - q.left - q.width / 2, y - q.top - q.height / 2) - q.width / 2; if (d < 16 && d < bd) { bd = d; b = e.dataset.t; } }); return b; };

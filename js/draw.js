@@ -48,6 +48,7 @@ function poseVehicle(m, vehicle, s, T, al) {
     }
   }
   if (s.wob) { const q = s.wob / 48; s.tilt.rotation.z += Math.sin(s.wob * .55) * .3 * q; s.tilt.rotation.x += Math.sin(s.wob * .4) * .1 * q; pose.tor[2] += Math.sin(s.wob * .55 + 1) * .5 * q; pose.tor[0] += .4 * q; }
+  if (s.down) { toppled(m, s.down, s.al ?? 1); throwRider(m, s.down, s.al ?? 1); return; } seatRider(m);
   m.driver.apply(pose, W);
 }
 function draw(al, now, dt) {
@@ -66,7 +67,7 @@ function draw(al, now, dt) {
   kart.rubber.color.set(0x1e2423).lerp(C.set(k.coatC || 0), k.coat * .75);
   kart.body.rotation.z = lean * kart.sway; kart.body.position.y = -v.squash * .16 + shake; if (kart.springs) { kart.body.position.y -= v.susp; kart.springs.forEach(q => { q.scale.y = 1 - v.susp * 2.2; q.position.y = .55 - v.susp * .5; }); }
   kart.body.scale.set(1 + v.squash * .12, 1 - v.squash * .22, 1 + v.squash * .08);
-  poseVehicle(kart, vid, { turn: v.turn, drift: k.drift, susp: v.susp, wrot: v.wrot, boost: k.boost.pad || k.boost.trick || k.boost.nitro > 0, wob: k.wob, tilt, wing: glider.g, look: lookB, up: airUp, open: v.open, dip: k.grounded ? v.squash : 0, now, still: stillB, act: actNow(al), cheer: k.cheer && { kind: k.cheer.kind, u: Math.min(1, (k.cheer.t + al) / k.cheer.dur) } }, k.trick, al);
+  poseVehicle(kart, vid, { turn: v.turn, drift: k.drift, susp: v.susp, wrot: v.wrot, boost: k.boost.pad || k.boost.trick || k.boost.nitro > 0, wob: k.wob, tilt, wing: glider.g, look: lookB, up: airUp, open: v.open, dip: k.grounded ? v.squash : 0, now, al, down: k.down, still: stillB && !k.down ? stillB : 0, act: actNow(al), cheer: k.cheer && { kind: k.cheer.kind, u: Math.min(1, (k.cheer.t + al) / k.cheer.dur) } }, k.trick, al);
   kart.steer(v.turn, k.drift);
   if (run) spinA += (k.speed * .6 + (k.revving ? 25 : 0) + (k.stand ? 40 : 0) + k.wspin) * dt;
   for (const w of kart.wheels) { w.spin.rotation.x = spinA / w.r; }
@@ -74,12 +75,14 @@ function draw(al, now, dt) {
   { const c = FIRE[lastFire], big = lastFire === 'nitro' ? 1.35 : lastFire === 'mini1' ? .85 : 1.12; kart.flames.forEach((f, i) => { const u = f.userData.m.uniforms, flick = 1 + .07 * Math.sin(now * .031 + i * 2) + .05 * Math.sin(now * .083 + i); f.visible = heatUp > .02; if (!f.visible) return; u.a.value.set(c[0]); u.b.value.set(c[1]); u.jet.value = lastFire === 'nitro' ? 1 : 0; u.k.value = Math.min(1, heatUp * 1.3); f.scale.set(big * (.6 + .4 * heatUp), big * flick * (.25 + .75 * heatUp), 1); f.scale.z = f.scale.x; f.userData.glow.material.color.set(c[0]); f.userData.glow.material.opacity = .5 * heatUp * flick; }); }
   const gg = ground(v.x, v.z), gh = gg.zone?.type === 'deep' ? Math.max(gg.h, POND) : gg.h, hi = gg.pit ? 0 : v.y - gh; blob.position.set(v.x, gh + .07, v.z); blob.scale.setScalar(1.05 - Math.min(.4, hi * .08)); blob.visible = hi > .15 && !gg.pipe;
 
+  if (k.down && mode !== 'title') { const w = downAt(k.down, al); v.x = w.x; v.y = w.y - .4; v.z = w.z; }      // the view stays with whoever fell, and watches the vehicle go
+  for (const id in MODELS) if (id !== vid) seatRider(MODELS[id]);
   if (mode === 'title') { const a = now * .00016; const w = innerWidth > 800 ? 1.35 : 0; cam.position.set(v.x + Math.sin(a) * 5, v.y + 1.9, v.z + Math.cos(a) * 5); cam.up.set(0, 1, 0); cam.lookAt(v.x - Math.cos(a) * w, v.y + .7, v.z + Math.sin(a) * w); cam.fov = 45; }
   else {
     const y = CA.yaw + wrap(camS.yaw - CA.yaw) * al + (camS.back ? Math.PI : 0) + lerp(CA.oy, camS.oy, al), op = lerp(CA.op, camS.op, al), look = smooth(Math.hypot(wrap(lerp(CA.oy, camS.oy, al)), op) * 2.5), ky = lerp(CA.ky, camS.ky, al), sx = Math.sin(y), cz = Math.cos(y);
     far += ((k.glide ? 1 : 0) - far) * Math.min(1, dt * 3); const cd = P.camDist * (1 + far * .55), ch = P.camHeight - far * .15;
     let cx = v.x - sx * cd, cy = ky + ch, czz = v.z - cz * cd; if (steep) { const q = 2.6 * smooth(v.wall); cx -= k.wv.nx * q; czz -= k.wv.nz * q; } cy = Math.max(cy, ground(cx, czz).h + .8, k.out ? roadY(k.s) * (k.out === 'pit' ? 1 : 0) + 1.2 : -99);
-    let ax = v.x + sx * 2.2, ay = lerp(ky, v.y, .45) + 1 + far * .55, az = v.z + cz * 2.2;
+    let ax = v.x + sx * 2.2, ay = lerp(ky, v.y, .45) + (k.down ? .8 : 1) + far * .55, az = v.z + cz * 2.2;
     if (look > 0) { const ty = v.y + .95 + far * 1.3, el = clamp(Math.atan2(ch - .95, cd) + op, -.5, 1.45), R = Math.hypot(cd, ch - .95), qx = v.x - sx * R * Math.cos(el), qz = v.z - cz * R * Math.cos(el), qy = Math.max(ty + R * Math.sin(el), ground(qx, qz).h + .3); cx = lerp(cx, qx, look); cy = lerp(cy, qy, look); czz = lerp(czz, qz, look); ax = lerp(ax, v.x, look); ay = lerp(ay, ty, look); az = lerp(az, v.z, look); }
     const fell = k.out === 'pit' ? smooth(k.outT / 30) : 0; if (fell) { ax = lerp(ax, v.x, fell); ay = lerp(ay, v.y + 1.1, fell); az = lerp(az, v.z, fell); }      // watch them go
     cam.position.set(cx, cy, czz); cam.lookAt(ax, ay, az);

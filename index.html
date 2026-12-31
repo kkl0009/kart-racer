@@ -5,7 +5,7 @@
 <title>Air Time</title>
 <meta name="claude:search" content="Air Time (first called Skidloop) is an original 3D arcade stunt racing prototype in the style of early 2000s console extreme sports games, on a dirt-lot track covered in graffiti, with riders in race suits and full-face helmets whose colours and build you choose, a kart that drifts wide and a bike that leans in tight and does wheelies, and a quad that powerslides and shrugs off rough ground. A pink ramp launches either one into a glide on a folded-paper wing. The road can be asphalt, grass, sand, mud, snow, ice or a mix, each with its own grip and tyre tracks. Oil, pits, water and lava can be switched on. Weather runs from clear to light rain, rain, downpour, thunderstorm and snowfall, at dawn, day, sunset, night or a moving clock. Drive with an Xbox controller, touch controls on a phone, or a keyboard: hop, drift to charge two boost tiers, trick off ramps, hit boost pads. Each vehicle has twelve air tricks made from a direction and one or two buttons. A separate trick park loops over jumps for practice. Online rooms let several people drive at once and see each other as ghosts. An original heavy rock track plays behind it. Has live physics tuning sliders and telemetry. Also known as: kart racer, drift handling sandbox, kart physics test level.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link rel="stylesheet" href="css/style.css?v=29">
+<link rel="stylesheet" href="css/style.css?v=30">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -21,6 +21,7 @@
   <div class="roads" data-area role="group" aria-label="Where to drive" style="grid-template-columns:1fr 1fr"></div>
   <h3 class="rowname">Racers on the test loop</h3>
   <div class="roads" data-racers role="group" aria-label="Racers" style="grid-template-columns:1fr 1fr 1fr"></div>
+  <p style="font-size:15px;margin:-4px 0 14px">They sit out while friends are in your online room.</p>
   <h3 class="rowname">Vehicle</h3>
   <div class="pick" data-pick></div>
   <div data-paint></div>
@@ -56,6 +57,7 @@
   <div class="roads" data-area role="group" aria-label="Where to drive" style="grid-template-columns:1fr 1fr"></div>
   <h3 class="rowname">Racers on the test loop</h3>
   <div class="roads" data-racers role="group" aria-label="Racers" style="grid-template-columns:1fr 1fr 1fr"></div>
+  <p style="font-size:15px;margin:-4px 0 14px">They sit out while friends are in your online room.</p>
   <h3 class="rowname">Vehicle</h3>
   <div class="pick" data-pick></div>
   <div data-paint></div>
@@ -85,7 +87,7 @@
   <div id="fade"></div>
   <div id="lap"><b id="time">0:00.00</b><span id="place"></span><span id="lapinfo">Lap 1</span><span id="score" style="display:block;font-weight:600"></span><span id="netline" style="display:block"></span></div>
   <div id="hints"><kbd>T</kbd> tuning &nbsp;<kbd>H</kbd> telemetry &nbsp;<kbd>Esc</kbd> menu</div>
-  <div id="big"></div><div id="note"></div>
+  <div id="kickhint"></div><div id="big"></div><div id="note"></div>
   <div id="tele" hidden>
     <div><span>State</span><b id="tstate"></b></div>
     <div><span>Surface</span><b id="tsurf"></b></div>
@@ -103,6 +105,7 @@
   <div class="t" id="tbrake" data-t="brake">Brake</div>
   <div class="t" id="tcell" data-t="cell">Nitro</div>
   <div class="t" id="tboth" data-t="t3" hidden>1 + 2</div>
+  <div class="t" id="tkick" data-t="kick" hidden>Kick</div>
   <div class="t" id="tdrift" data-t="drift">Drift</div>
   <div class="t" id="tlook" data-t="look" aria-label="Look around"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16c4-6 8-8 13-8s9 2 13 8c-4 6-8 8-13 8S7 22 3 16z"/><circle cx="16" cy="16" r="3.6" fill="currentColor"/></svg></div>
   <button id="tmenu" aria-label="Menu"></button>
@@ -123,7 +126,7 @@
 <script type="module">
 /* Starts the game. The files in js/ share one set of names and run in this order. Raise VERSION with every update, so
    everyone gets the new files together instead of a mix of old and new. */
-const VERSION = '29', FILES = ['core', 'tuning', 'track', 'input', 'physics', 'stage', 'street-art', 'shapes', 'vehicles', 'rider', 'tricks', 'acting', 'paraglider', 'level', 'roads', 'hazards', 'sky', 'picture', 'sound', 'music', 'game', 'nitrous', 'draw', 'relay', 'online', 'racers', 'interface', 'main'];
+const VERSION = '30', FILES = ['core', 'tuning', 'track', 'input', 'physics', 'stage', 'street-art', 'shapes', 'vehicles', 'rider', 'tricks', 'acting', 'paraglider', 'level', 'roads', 'hazards', 'sky', 'picture', 'sound', 'music', 'game', 'nitrous', 'draw', 'relay', 'online', 'racers', 'kicks', 'interface', 'main'];
 const say = t => { const b = document.getElementById('start'); b.disabled = !!t; b.textContent = t || 'Start driving'; };
 window.asset = path => path + '?v=' + VERSION; window.gameVersion = VERSION; say('Loading…');
 try {
