@@ -11,7 +11,7 @@ function resetKart(s = N - 14, l = 0) {
   Object.assign(k, {
     x: p.x, y: p.y, z: p.z, vy: 0, yaw, dir: yaw, speed: 0, limit: P.topSpeed, turn: 0,
     grounded: true, air: 0, hopping: false, drift: 0, driftT: 0, want: 0, armed: false, slide: 0, slip: 0, exit: 0, kick: 0, vis: 0,
-    charge: 0, charge2: 0, charge3: 0, cheer: null, pipe: null, on: null, wv: null, wall: 0,      // half pipe: in the air above one, the wall under the wheels, its directions, its slope
+    charge: 0, charge2: 0, charge3: 0, cheer: null, act: null, pipe: null, on: null, wv: null, wall: 0,      // half pipe: in the air above one, the wall under the wheels, its directions, its slope
     boost: { mini: 0, pad: 0, trick: 0, nitro: 0 }, boostMax: 1, nos: k.nos || 0,      // nos: nitrous left, in percent. It survives being put back on the track
     launch: null, trickBuf: 0, trickDir: null, aimT: 0, aimDir: null, recent: 0, recentDir: null, trick: null, tricks: 0, began: 0, pts: 0, list: [], cA: 0, cB: 0, cWait: 0, combo: null, cBuf: 0, wob: 0, stand: 0, spin: 0, revWait: 0,
     kx: 0, kz: 0, surf: surfAt(((s % N) + N) % N), feat: null, s, l, sink: 0, wspin: 0, coat: 0, coatC: 0,
@@ -97,9 +97,9 @@ function putBack() {
 }
 function stepOut() {
   k.outT++; const v = k.speed * .01, nx = k.x + Math.sin(k.dir) * v, nz = k.z + Math.cos(k.dir) * v;
-  if (k.out === 'pit') { if (ground(nx, nz).pit) { k.x = nx; k.z = nz; } k.vy = Math.max(-60, k.vy - P.gravity); k.y += k.vy * .01; k.pitch += .02; k.yaw += .03; }
-  else if (k.out === 'water') { k.x = nx; k.z = nz; k.speed *= .9; k.y += ((POND - .55 - k.outT * .022) - k.y) * .12; k.roll = Math.sin(k.outT * .16) * .16; k.pitch += (-.25 - k.pitch) * .04; if (k.outT % 4 === 0) ring(k.x + Math.random() - .5, POND + .03, k.z + Math.random() - .5, 1.4, 34, .6); }
-  else { k.x = nx; k.z = nz; k.speed *= .94; k.vy -= P.gravity; k.y += k.vy * .01; const q = ground(k.x, k.z), g = q.zone ? level(q.zone) : q.h; if (q.zone ? k.y < g - .15 : k.y < g) { k.vy = 0; k.y = q.zone ? Math.max(g - 1.05, Math.min(k.y, g - .15) - .013) : g; k.roll += .006; } k.coat = 1; k.coatC = 0x120a08;
+  if (k.out === 'pit') { if (ground(nx, nz).pit) { k.x = nx; k.z = nz; } k.speed *= .95; k.vy = Math.max(-11, k.vy - P.gravity * (k.outT < 16 ? .2 : .5)); k.y += k.vy * .01; if (k.outT > 24) { k.pitch += .012; k.yaw += .018; } }      // a slow, cartoon fall, with a moment to realise
+  else if (k.out === 'water') { k.x = nx; k.z = nz; k.speed *= .9; k.y += ((POND - .55 - k.outT * .013) - k.y) * .12; k.roll = Math.sin(k.outT * .16) * .16; k.pitch += (-.25 - k.pitch) * .04; if (k.outT % 4 === 0) ring(k.x + Math.random() - .5, POND + .03, k.z + Math.random() - .5, 1.4, 34, .6); }
+  else { k.x = nx; k.z = nz; k.speed *= .94; k.vy -= P.gravity; k.y += k.vy * .01; const q = ground(k.x, k.z), g = q.zone ? level(q.zone) : q.h; if (q.zone ? k.y < g - .15 : k.y < g) { k.vy = 0; k.y = q.zone ? Math.max(g - 1.05, Math.min(k.y, g - .15) - .013) : g; k.roll += .0035; } k.coat = 1; k.coatC = 0x120a08;
     if (k.outT % 2 === 0) { puff(k.x, k.y + .6, k.z, 0x3a3330); spark(k.x, Math.max(k.y, g) + .3, k.z, 0, 0, Math.random() < .5 ? 0xffb030 : 0xff5a12); } }
   if (k.outT >= P.outT) putBack();
 }

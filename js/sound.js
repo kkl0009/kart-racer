@@ -40,7 +40,7 @@ function landSound(impact) {
 function runSound(dt) {
   const run = mode === 'race' || mode === 'count', n = ac.currentTime; aim(wet.gain, mode !== 'title' ? WEATHER[wx].hiss * .55 : 0, .3); aim(jetG.gain, run && k.boost.nitro > 0 ? .2 : 0); if (!motor.loops) return;
   if (motor.id !== vid) { motor.on.forEach(q => { q.g.gain.setTargetAtTime(0, n, .03); q.s.stop(n + .2); }); motor.id = vid; motor.gear = 0; motor.rpm = ENGINE[vid].idle; motor.on = [0, 1, 2, 3, 4].map(i => loopOf(vid + i, motor.f)); }
-  const E = ENGINE[vid], G = E.gears, sp = Math.abs(k.speed) / P.topSpeed, air = !k.grounded && !k.hopping && k.air > 4, rev = mode === 'count' ? k.revving > 0 : k.stand > 0, dead = !!k.out; motor.cut = Math.max(0, motor.cut - dt);
+  const E = ENGINE[vid], G = E.gears, sp = Math.abs(k.speed) / P.topSpeed, air = !k.grounded && !k.hopping && k.air > 4, rev = mode === 'count' ? k.revving > 0 : k.stand > 0 || actRev(), dead = !!k.out; motor.cut = Math.max(0, motor.cut - dt);
   let gas = !run || dead ? 0 : mode === 'count' ? (rev ? 1 : 0) : rev ? 1 : k.speed < -.5 && motor.brake ? .6 : motor.brake ? 0 : motor.gas, want;
   if (k.speed < 0) { motor.gear = 0; want = lerp(E.idle, E.red * .62, Math.min(1, sp / .3)); }
   else { if (!air) { while (motor.gear < G.length - 1 && sp > G[motor.gear]) { motor.gear++; motor.cut = .1; } while (motor.gear && sp < G[motor.gear - 1] * .82) { motor.gear--; motor.cut = .05; } } want = E.red * .94 * sp / G[motor.gear]; }

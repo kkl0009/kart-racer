@@ -2,7 +2,7 @@
 /* render state is blended between the last two physics steps */
 const SNAP = ['x', 'y', 'z', 'yaw', 'dir', 'pitch', 'roll', 'vis', 'squash', 'slip', 'lean', 'wrot', 'open', 'sink', 'susp', 'wall'], CS = ['yaw', 'ky', 'fov', 'oy', 'op'];
 let heatUp = 0, lastFire = 'mini1'; let A = {}, CA = {}; const snap = () => { for (const q of SNAP) A[q] = k[q]; for (const q of CS) CA[q] = camS[q]; }; snapCam(); snap();
-let spinA = 0, wheelA = 0, lean = 0, bank = 0, far = 0, t0 = 0, lookB = 0, airUp = 0;
+let spinA = 0, wheelA = 0, lean = 0, bank = 0, far = 0, t0 = 0, lookB = 0, airUp = 0, stillB = 0;
 /* Poses a vehicle and its rider from a small state, so other players' ghosts move exactly as you do. */
 function poseVehicle(m, vehicle, s, T, al) {
   // trick poses
@@ -24,7 +24,9 @@ function poseVehicle(m, vehicle, s, T, al) {
   if (s.dip > .01) { const q = Math.min(1, s.dip * 1.9); H[1] -= (bikeish ? .13 : .03) * q; pose.tor[0] += (bikeish ? .3 : .14) * q; pose.head[0] += .1 * q; }           // knees and elbows take the landing
   if (s.open > .3) { const q = smooth((s.open - .3) / .6), y = H[1] + (caged ? .84 : .9), p = d => .32 * Math.max(0, d); pose.tor[0] *= 1 - q * .75; pose.head[0] = pose.head[0] * (1 - q) - .08 * q; ease(0, 1, [.29, y - p(-s.turn), H[2] + .06], q); ease(0, -1, [-.29, y - p(s.turn), H[2] + .06], q); }      // hands on the toggles
   if (s.look > .01) { const q = smooth(s.look); pose.tor[1] -= .98 * q; pose.tor[2] += .12 * q; pose.head[1] -= 1.3 * q; pose.head[0] = lerp(pose.head[0], .02, q); ease(0, -1, caged ? [-.2, H[1] + .5, H[2] - .16] : bikeish ? [-.3, H[1] + .06, H[2] - .34] : [-.36, H[1] + .16, H[2] - .3], q); }      // backing up: over the right shoulder, one hand off
-  if (s.cheer) {
+  const tip = actPose(m, vehicle, pose, s, !!T);            // waiting, raging, panicking, taunting: see acting.js
+  if (!T) m.root.rotation.set(...tip, 'YXZ'); else m.root.rotation.order = 'XYZ';
+  if (s.cheer && !s.act) {
     const { u, kind } = s.cheer, q = smooth(u / .16) * smooth((1 - u) / .22), b = Math.sin(u * Math.PI * 7), x = caged ? .7 : 1, lift = kind && bikeish ? .15 * q : 0; H[1] += lift; const y = H[1], z = H[2];
     if (kind === 0) { ease(0, -1, [-.27 * x, y + .86 + .16 * b, z + .14], q); pose.tor[1] += .16 * q; pose.head[0] -= .12 * q; }                                      // fist pump
     else if (kind === 1) { ease(0, 1, [.4 * x, y + 1.0 + .06 * b, z], q); ease(0, -1, [-.4 * x, y + 1.0 - .06 * b, z], q); pose.tor[0] -= (pose.tor[0] + .1) * q; pose.head[0] = lerp(pose.head[0], -.28, q); pose.tor[2] += .1 * b * q; }          // both arms up
@@ -60,11 +62,11 @@ function draw(al, now, dt) {
   const run = mode === 'race' || mode === 'count';
   lean += (((k.drift ? -k.drift * .07 : 0) - v.turn * .05) * -1 - lean) * Math.min(1, dt * 10);
   const shake = run ? Math.sin(now * .09) * .006 * (1 + (k.revving ? 1.5 : 0)) + (k.grounded ? (ALL[k.surf]?.rough || 0) * Math.min(1, Math.abs(k.speed) / 60) * .035 * Math.sin(now * .061) * Math.sin(now * .037 + 1) : 0) : 0;
-  { const go = (a, on, r) => a + ((on ? 1 : 0) - a) * Math.min(1, dt * r); lookB = go(lookB, run && k.speed < -1, 6); airUp = go(airUp, !k.grounded && k.air > 10 && !k.glide && !k.trick, 7); }
+  { const go = (a, on, r) => a + ((on ? 1 : 0) - a) * Math.min(1, dt * r); lookB = go(lookB, run && k.speed < -1, 6); stillB = go(stillB, k.grounded && Math.abs(k.speed) < 1.5 && !k.spin && !k.out && !k.trick, Math.abs(k.speed) < 1.5 ? 4 : 9); airUp = go(airUp, !k.grounded && k.air > 10 && !k.glide && !k.trick, 7); }
   kart.rubber.color.set(0x1e2423).lerp(C.set(k.coatC || 0), k.coat * .75);
   kart.body.rotation.z = lean * kart.sway; kart.body.position.y = -v.squash * .16 + shake; if (kart.springs) { kart.body.position.y -= v.susp; kart.springs.forEach(q => { q.scale.y = 1 - v.susp * 2.2; q.position.y = .55 - v.susp * .5; }); }
   kart.body.scale.set(1 + v.squash * .12, 1 - v.squash * .22, 1 + v.squash * .08);
-  poseVehicle(kart, vid, { turn: v.turn, drift: k.drift, susp: v.susp, wrot: v.wrot, boost: k.boost.pad || k.boost.trick || k.boost.nitro > 0, wob: k.wob, tilt, wing: glider.g, look: lookB, up: airUp, open: v.open, dip: k.grounded ? v.squash : 0, cheer: k.cheer && { kind: k.cheer.kind, u: Math.min(1, (k.cheer.t + al) / k.cheer.dur) } }, k.trick, al);
+  poseVehicle(kart, vid, { turn: v.turn, drift: k.drift, susp: v.susp, wrot: v.wrot, boost: k.boost.pad || k.boost.trick || k.boost.nitro > 0, wob: k.wob, tilt, wing: glider.g, look: lookB, up: airUp, open: v.open, dip: k.grounded ? v.squash : 0, now, still: stillB, act: actNow(al), cheer: k.cheer && { kind: k.cheer.kind, u: Math.min(1, (k.cheer.t + al) / k.cheer.dur) } }, k.trick, al);
   kart.steer(v.turn, k.drift);
   if (run) spinA += (k.speed * .6 + (k.revving ? 25 : 0) + (k.stand ? 40 : 0) + k.wspin) * dt;
   for (const w of kart.wheels) { w.spin.rotation.x = spinA / w.r; }
@@ -79,8 +81,9 @@ function draw(al, now, dt) {
     let cx = v.x - sx * cd, cy = ky + ch, czz = v.z - cz * cd; if (steep) { const q = 2.6 * smooth(v.wall); cx -= k.wv.nx * q; czz -= k.wv.nz * q; } cy = Math.max(cy, ground(cx, czz).h + .8, k.out ? roadY(k.s) * (k.out === 'pit' ? 1 : 0) + 1.2 : -99);
     let ax = v.x + sx * 2.2, ay = lerp(ky, v.y, .45) + 1 + far * .55, az = v.z + cz * 2.2;
     if (look > 0) { const ty = v.y + .95 + far * 1.3, el = clamp(Math.atan2(ch - .95, cd) + op, -.5, 1.45), R = Math.hypot(cd, ch - .95), qx = v.x - sx * R * Math.cos(el), qz = v.z - cz * R * Math.cos(el), qy = Math.max(ty + R * Math.sin(el), ground(qx, qz).h + .3); cx = lerp(cx, qx, look); cy = lerp(cy, qy, look); czz = lerp(czz, qz, look); ax = lerp(ax, v.x, look); ay = lerp(ay, ty, look); az = lerp(az, v.z, look); }
+    const fell = k.out === 'pit' ? smooth(k.outT / 30) : 0; if (fell) { ax = lerp(ax, v.x, fell); ay = lerp(ay, v.y + 1.1, fell); az = lerp(az, v.z, fell); }      // watch them go
     cam.position.set(cx, cy, czz); cam.lookAt(ax, ay, az);
-    cam.fov = lerp(CA.fov, camS.fov, al) * (cam.aspect < 1 ? 1.25 : 1);
+    cam.fov = lerp(CA.fov, camS.fov, al) * (cam.aspect < 1 ? 1.25 : 1) * (1 - fell * .3 * smooth(k.outT / 80));
   }
   cam.updateProjectionMatrix();
   drawBottles(now * .001);

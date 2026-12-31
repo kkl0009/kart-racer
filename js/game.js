@@ -65,7 +65,7 @@ const IDLE = { stick: 0, pitch: 0, accel: false, brake: false, drift: false };
 function startResult(h) { return h > 116 ? 'burn' : h >= 100 ? 70 : h >= 88 ? 55 : h >= 74 ? 45 : h >= 58 ? 30 : h >= 42 ? 20 : h >= 26 ? 10 : 0; }
 
 function tick(inp) {
-  frame++; if (inp.songHit && (mode === 'title' || mode === 'pause')) { nextSong(); return; }
+  frame++; if (mode !== 'pause') stepActs(inp); if (inp.songHit && (mode === 'title' || mode === 'pause')) { nextSong(); return; }
   if ((mode === 'title' || mode === 'pause') && (inp.trick === 'left' || inp.trick === 'right')) { cycle(inp.trick === 'left' ? -1 : 1); return; }
   if ((mode === 'title' || mode === 'pause') && (inp.trick === 'up' || inp.trick === 'down')) { cycleRoad(inp.trick === 'up' ? -1 : 1); return; }
   if ((mode === 'title' || mode === 'pause') && (inp.lookHit || inp.hazHit || inp.skyHit)) { inp.lookHit ? setWx() : inp.skyHit ? setTod() : setHaz('all'); return; }

@@ -80,7 +80,8 @@ function makeDriver(seat, wear = OUTFIT, body = outfit.body) {
     const mid = new THREE.Group(), end = new THREE.Group(), top = fuse(g, wear.main, [[sph(W.upper[0] * 1.03)]]); g.add(mid, end);
     fuse(mid, wear.main, [[sph(W.upper[4] * 1.02)]]); fuse(mid, wear.hard, [[sph(1), 0, 0, .02, 0, 0, 0, .05 * H, .068 * H, .046 * H]]);                                 // elbow cup
     fuse(end, wear.hard, [[cyl(.05 * H, .046 * H, .055), 0, -.045, 0], [sph(1), 0, .025, 0, 0, 0, 0, .05 * H, .062 * H, .056 * H], [sph(1), sd * -.04 * H, .02, .022, 0, 0, sd * .5, .02, .042 * H, .022]]); fuse(end, wear.accent, [[rbox(.07 * H, .05, .022, .01), 0, .028, .045 * H]]);          // glove
-    return { sd, a: fuse(g, wear.tarm, [[sleeve(W.upper, UPPER[0], 1)]]), b: fuse(g, wear.tarm, [[sleeve(W.fore, UPPER[1], 1)]]), top, mid, end };
+    const finger = new THREE.Group(); end.add(finger); finger.visible = false; fuse(finger, wear.accent, [[cyl(.021, .024, .15, 10), 0, .135, .0], [sph(.021, 10, 8), 0, .21, 0]]); fuse(finger, wear.hard, [[rbox(.1 * H, .05, .07, .018), 0, .075, 0]]);          // one finger, for special occasions
+    return { sd, finger, a: fuse(g, wear.tarm, [[sleeve(W.upper, UPPER[0], 1)]]), b: fuse(g, wear.tarm, [[sleeve(W.fore, UPPER[1], 1)]]), top, mid, end };
   });
   const flip = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 1).normalize(), Math.PI), shoe = (w, h, d, r, x, y, z) => { const q = rbox(w, h, d, r); q.translate(x, y, z); q.applyQuaternion(flip); return [q]; };
   const legs = [1, -1].map(sd => {
@@ -106,7 +107,7 @@ function makeDriver(seat, wear = OUTFIT, body = outfit.body) {
   const pole = V(0, 0, 0), toe = V(0, 0, 0), shin = V(0, 0, 0);
   function apply(p, loose = 0) {                             // loose: 0 seated, 1 mid-trick (toes point)
     pelvis.position.set(...p.hips); pelvis.rotation.set(p.tor[0] * .5, p.tor[1], p.tor[2] * .7); torso.position.copy(pelvis.position); torso.rotation.set(...p.tor); head.rotation.set(...p.head); torso.updateMatrix();
-    for (const q of arms) { A.set(q.sd * W.sh, .47, .01).applyMatrix4(torso.matrix); q.top.position.copy(A); B.set(...(q.sd > 0 ? p.hL : p.hR)); pole.set(q.sd * .9, -.6, -.35).applyEuler(torso.rotation); bend(q, UPPER, pole); q.end.quaternion.copy(q.b.quaternion); }
+    for (const q of arms) { A.set(q.sd * W.sh, .47, .01).applyMatrix4(torso.matrix); q.top.position.copy(A); B.set(...(q.sd > 0 ? p.hL : p.hR)); pole.set(q.sd * .9, -.6 + (p.wing?.[0] || 0) * 1.4, -.35).applyEuler(torso.rotation); bend(q, UPPER, pole); q.end.quaternion.copy(q.b.quaternion); const f = p.finger?.[q.sd > 0 ? 0 : 1] || 0; q.finger.visible = f > .3; q.finger.scale.set(1, f, 1); }
     for (const q of legs) { A.set(q.sd * W.hip, -.02, .04).applyEuler(torso.rotation).multiplyScalar(1).add(pelvis.position); B.set(...(q.sd > 0 ? p.fL : p.fR)); pole.set(q.sd * .45, .75, .8).lerp(E.set(q.sd * .3, -.2, 1).applyEuler(torso.rotation), loose * .8); bend(q, LOWER, pole);
       shin.subVectors(B, K).normalize(); toe.set(0, 0, 1).addScaledVector(shin, -shin.z).normalize().lerp(shin, loose * .75).normalize(); face(q.end, toe, E.copy(shin).multiplyScalar(-1).addScaledVector(N, .15)); q.end.position.addScaledVector(toe, .06); }
   }

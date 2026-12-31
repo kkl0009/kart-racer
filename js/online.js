@@ -42,13 +42,13 @@ class Ghost {
     const b = this.buf; if (!b.length || !this.m || !show) { this.root.visible = false; return; }
     const t = now - this.offset - (this.lag || LAG); while (b.length > 2 && b[1].t <= t) b.shift();
     const a = b[0], c = b[1] || a, jump = Math.hypot(c.x - a.x, c.z - a.z) > 14; let u = c === a ? 0 : (t - a.t) / (c.t - a.t); u = jump ? (u >= 1 ? 1 : 0) : clamp(u, 0, 1 + Math.min(4, 180 / Math.max(1, c.t - a.t)));      // coast briefly if the next one is late
-    const v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(c.yaw - a.yaw) * u : lerp(a[n], c[n], u); const near = u < .5 ? a : c; if (a.tr !== c.tr || c.p < a.p) v.p = near.p;
+    const v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(c.yaw - a.yaw) * u : lerp(a[n], c[n], u); const near = u < .5 ? a : c; if (a.tr.split(':', 2).join() !== c.tr.split(':', 2).join() || c.p < a.p) v.p = near.p;
     const m = this.m, boost = near.k & 2, slew = (n, on, r) => this[n] = (this[n] || 0) + ((on ? 1 : 0) - (this[n] || 0)) * Math.min(1, dt * r);
     this.root.visible = true; this.root.position.set(v.x, v.y + .03, v.z); this.root.rotation.y = v.yaw; this.tilt.rotation.set(v.pitch, 0, v.roll, 'YXZ'); this.lean.rotation.z = v.lean * m.lean; this.lift.rotation.x = -v.wrot;
     flyWing(this.wing, SEATS[this.vehicle].hips, clamp(v.open, 0, 1), clamp(v.turn, -1, 1), now); this.wing.lines.material.opacity = this.alpha;
     if (m.springs) m.body.position.y = -clamp(v.susp, -.2, .2);
-    const [g0, dir] = near.tr.split(':'), gl = g0[0] === 'g', g = gl ? g0.slice(1) : g0, known = ['up', 'down', 'left', 'right'].includes(dir), T = !known ? null : g === 'F' ? { side: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, dir, gl, t: clamp(v.p, 0, 1), dur: 1 } : ['A', 'B', 'AB'].includes(g) ? { id: 1, gl, g, dir, t: clamp(v.p, 0, 1), dur: 1 } : null;
-    poseVehicle(m, this.vehicle, { turn: clamp(v.turn, -1, 1), drift: Math.sign(near.d), susp: v.susp, wrot: v.wrot, boost, wob: 0, tilt: this.tilt, wing: this.wing.g, look: slew('back', v.speed < -1, 6), up: slew('up', !(near.k & 1) && v.open < .1 && !T, 5), open: clamp(v.open, 0, 1), cheer: g === 'C' ? { kind: clamp(+dir | 0, 0, 4), u: clamp(v.p, 0, 1) } : null }, T, 0);
+    const [g0, dir] = near.tr.split(':'), id = g0 + ':' + dir, gl = g0[0] === 'g', g = gl ? g0.slice(1) : g0, known = ['up', 'down', 'left', 'right'].includes(dir), T = !known ? null : g === 'F' ? { side: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, dir, gl, t: clamp(v.p, 0, 1), dur: 1 } : ['A', 'B', 'AB'].includes(g) ? { id: 1, gl, g, dir, t: clamp(v.p, 0, 1), dur: 1 } : null;
+    poseVehicle(m, this.vehicle, { turn: clamp(v.turn, -1, 1), drift: Math.sign(near.d), susp: v.susp, wrot: v.wrot, boost, wob: 0, tilt: this.tilt, wing: this.wing.g, look: slew('back', v.speed < -1, 6), up: slew('up', !(near.k & 1) && v.open < .1 && !T, 5), open: clamp(v.open, 0, 1), now, still: slew('rest', (near.k & 1) && Math.abs(v.speed) < 1.5, 5), act: ACT_ID.test(id) ? { id, u: clamp(v.p, 0, 1), aim: near.tr.split(':')[2] ? clamp(+near.tr.split(':')[2] || 0, -180, 180) : null } : null, cheer: g === 'C' ? { kind: clamp(+dir | 0, 0, 4), u: clamp(v.p, 0, 1) } : null }, T, 0);
     m.steer(clamp(v.turn, -1, 1), Math.sign(near.d)); this.spin += v.speed * .6 * dt; for (const w of m.wheels) w.spin.rotation.x = this.spin / w.r;
     { const c = FIRE[near.k & 8 ? 'nitro' : near.k & 16 ? 'mini3' : 'mini2']; m.flames.forEach(q => { q.visible = !!boost; const u = q.userData.m.uniforms; u.a.value.set(c[0]); u.b.value.set(c[1]); u.jet.value = near.k & 8 ? 1 : 0; u.k.value = this.alpha; q.userData.glow.material.color.set(c[0]); q.userData.glow.material.opacity = this.alpha * .4; q.scale.setScalar(1.15); }); }
     // fade out when close, so nobody blocks your view, and when they have gone quiet
@@ -61,9 +61,9 @@ class Ghost {
 /* --- sending --- */
 const r3 = v => Math.round(v * 1000) / 1000;
 function myState(now) {
-  const T = k.trick, spin = k.spin ? (k.oiled ? k.spin / P.oilT * Math.PI * 4 : k.spin * .22) : 0;
-  return { t: Math.round(now), k: (k.grounded ? 1 : 0) | (boostKind() === 'mini3' ? 16 : 0) | (boostKind() ? 2 : 0) | (k.boost.nitro > 0 ? 8 : 0) | (mode === 'pause' ? 4 : 0), d: k.drift, r: T ? (T.gl ? 'g' : '') + (T.id ? T.g : 'F') + ':' + T.dir : k.cheer ? 'C:' + k.cheer.kind : '',
-    n: [k.x, k.y - (k.grounded ? k.sink : 0), k.z, att ? att.yaw : wrap(k.yaw + spin), att ? att.pitch : k.pitch, att ? att.roll : k.roll, k.vis, k.lean, k.wrot, k.open, k.speed, k.susp, T ? T.t / T.dur : k.cheer ? k.cheer.t / k.cheer.dur : 0].map(r3) };
+  const A0 = actNow(0), T = k.trick, spin = k.spin ? (k.oiled ? k.spin / P.oilT * Math.PI * 4 : k.spin * .22) : 0;
+  return { t: Math.round(now), k: (k.grounded ? 1 : 0) | (boostKind() === 'mini3' ? 16 : 0) | (boostKind() ? 2 : 0) | (k.boost.nitro > 0 ? 8 : 0) | (mode === 'pause' ? 4 : 0), d: k.drift, r: T ? (T.gl ? 'g' : '') + (T.id ? T.g : 'F') + ':' + T.dir : A0 ? A0.id + (A0.aim == null ? '' : ':' + A0.aim) : k.cheer ? 'C:' + k.cheer.kind : '',
+    n: [k.x, k.y - (k.grounded ? k.sink : 0), k.z, att ? att.yaw : wrap(k.yaw + spin), att ? att.pitch : k.pitch, att ? att.roll : k.roll, k.vis, k.lean, k.wrot, k.open, k.speed, k.susp, T ? T.t / T.dur : A0 ? A0.u : k.cheer ? k.cheer.t / k.cheer.dur : 0].map(r3) };
 }
 const dressed = () => outfit.body + outfit.main + outfit.accent + paints[vid].main + paints[vid].accent; let worn = dressed(), wornT = 0; const wearing = () => worn;                      // build, suit, trim, bodywork, bodywork trim: m#d62839#f4f1e8#ff6a1f#f4f1e8
 function netSend(now, force) {
@@ -96,7 +96,7 @@ async function netJoin(code) {
   try {
     const room = await net.api.join('skid-' + code.toLowerCase()); net.room = room; net.code = code; net.sent = 0;
     net.offs = [room.onPeers(netPeers, e => netLost(e))]; net.api.presence({ room: code }).catch(() => {}); netSend(performance.now(), true); try { history.replaceState(null, '', '#room-' + code.toLowerCase()); } catch {}
-  } catch (e) { net.why = e?.code === 'blocked' ? 'Found the room, but could not get through to it, even by relay. Ask the room\'s owner to refresh their page, or try other Wi-Fi or mobile data.' : e?.code === 'limit_reached' ? 'That room cannot take anyone else right now. Try again in a moment.' : e?.code === 'not_permitted' || e?.code === 'not_granted' ? 'Your account cannot use rooms on this page.' : 'Could not join. Check your connection and try again.'; }
+  } catch (e) { net.why = e?.code === 'blocked' ? 'Found the room, but could not get through to it. ' + (e.report || '') + ' If you are on the same Wi-Fi as the room\'s owner, let someone on mobile data create the room instead, or join it first and then try again.' : e?.code === 'limit_reached' ? 'That room cannot take anyone else right now. Try again in a moment.' : e?.code === 'not_permitted' || e?.code === 'not_granted' ? 'Your account cannot use rooms on this page.' : 'Could not join. Check your connection and try again.'; }
   net.busy = false; drawNet(true);
 }
 function netLost(e) { netLeave(true); net.why = e?.code === 'limit_reached' ? 'That room is full.' : 'The room was disconnected.' + (e?.code === 'upstream_error' ? ' You can join it again.' : ''); drawNet(true); }
@@ -114,7 +114,7 @@ function netLobby() {                                       // rooms other peopl
    Whoever opens a room first holds its name and passes states along to the rest. If they leave,
    the others go back to the same name and one of them takes over.
    To use your own server, set window.skidloopPeer to PeerJS options before this script. */
-const PEER_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', ROOM_MAX = 12;
+const PEER_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', ROOM_MAX = 12, HELPERS = 2;
 const wait = ms => new Promise(q => setTimeout(q, ms));
 let peerLib = null;
 const loadPeer = () => peerLib ??= new Promise((ok, no) => { const e = document.createElement('script'); e.src = PEER_LIB; e.onload = ok; e.onerror = () => { peerLib = null; e.remove(); no({ code: 'upstream_error' }); }; document.head.append(e); });
@@ -124,7 +124,7 @@ function openPeer(id) {
     p.on('open', () => { if (!done) { done = true; ok(p); } }); p.on('error', stop); });
 }
 class DirectRoom {
-  constructor(id) { this.id = id; this.alive = true; this.states = new Map(); this.conns = new Map(); this.dirty = new Set(); this.mine = {}; this.handler = null; this.peer = null; this.host = false; }
+  constructor(id) { this.id = id; this.alive = true; this.states = new Map(); this.conns = new Map(); this.dirty = new Set(); this.mine = {}; this.handler = null; this.peer = null; this.host = false; this.helped = new Map(); this.via = new Map(); }
   who(p) { return { peer: p, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: this.states.get(p) || {}, updatedAt: Date.now() }; }
   tell(kind, list) { if (list.length && this.alive) this.handler?.({ peers: [], joined: [], left: [], updated: [], [kind]: list }); }
   put(p, state) { if (p === this.peer?.id || !state || typeof state !== 'object' || Array.isArray(state) || (!this.states.has(p) && this.states.size >= ROOM_MAX)) return; const had = this.states.has(p); this.states.set(p, state); this.dirty.add(p); this.tell(had ? 'updated' : 'joined', [this.who(p)]); }
@@ -133,34 +133,53 @@ class DirectRoom {
     for (let i = 0; i < 4 && this.alive; i++) {
       try { this.peer = await openPeer(this.id); if (!this.alive) return this.peer.destroy(); return this.beHost(); } catch (e) { if (e?.type !== 'unavailable-id') throw { code: 'upstream_error' }; }
       this.peer = await openPeer().catch(() => { throw { code: 'upstream_error' }; }); if (!this.alive) return this.peer.destroy();
-      const res = await this.reach(); if (res === 'ok') return; this.peer.destroy(); if (res !== 'absent') throw { code: res };
+      const res = await this.reach(); if (res === 'ok') return; this.peer.destroy(); if (res !== 'absent') throw { code: res, report: this.report };
       await wait(600 + Math.random() * 900);                                          // the holder has just left: go round again
     }
     throw { code: 'upstream_error' };
   }
-  reach() {                                                 // straight to the holder if the networks allow it, otherwise by relay
-    return new Promise(ok => { let open = false, detour = null, clock = 0; const direct = this.peer.connect(this.id, { serialization: 'json', reliable: false });
-      const end = q => { if (open) return; open = true; clearTimeout(clock); clearTimeout(limit); if (detour && this.link !== detour) detour.close(); if (this.link !== direct) direct.close(); ok(q); };
+  reach() {                                                 // straight to the holder if the networks allow it, otherwise through a friend or by relay
+    return new Promise(ok => { let open = false, detour = null, clock = 0, asked = 0; const friends = []; const direct = this.peer.connect(this.id, { serialization: 'json', reliable: false });
+      const end = q => { if (open) return; open = true; clearTimeout(clock); clearTimeout(limit); for (const c of [detour, direct, ...friends]) if (c && this.link !== c) c.close(); if (q === 'blocked') this.report = detour?.report?.() || ''; ok(q); };
       const limit = setTimeout(() => end('blocked'), 35000);
       const wire = c => {
-        c.on('open', () => { if (open) return c.close(); this.host = false; this.link = c; this.heard = Date.now(); this.run(); end('ok'); });
-        c.on('data', m => { if (this.link !== c) return; this.heard = Date.now(); if (m?.full) { this.full = true; return this.lost(); } if (m?.u && typeof m.u === 'object') for (const p of Object.keys(m.u).slice(0, ROOM_MAX + 1)) this.put(p, m.u[p]); if (Array.isArray(m?.x)) m.x.forEach(p => this.gone(p)); });
+        c.on('open', () => { if (open) return c.close(); this.host = false; this.link = c; this.heard = Date.now(); this.run(); end('ok'); if (c === direct) this.help(); });
+        c.on('data', m => { if (this.link !== c) return; this.heard = Date.now(); if (m?.full) { this.full = true; return this.lost(); } if (m?.u && typeof m.u === 'object') for (const p of Object.keys(m.u).slice(0, ROOM_MAX + 1)) this.put(p, m.u[p]); if (Array.isArray(m?.x)) m.x.forEach(p => this.gone(p)); if (m?.u || m?.x) for (const b of this.helped.values()) if (b.open && !(b.dataChannel?.bufferedAmount > 65536)) b.send(m); });
         c.on('close', () => { if (this.link === c) this.lost(); });
       };
-      const around = () => { if (open || detour || !this.alive) return; detour = relayGuest(this.id, this.peer.id); wire(detour); };
-      wire(direct); clock = setTimeout(around, 3000); this.peer.on('error', e => e.type === 'peer-unavailable' ? end('absent') : around()); });
+      const ask = () => { if (open || !this.alive || asked++ > 3) return; for (let i = 1; i <= HELPERS; i++) { const c = this.peer.connect(`${this.id}-via${i}`, { serialization: 'json', reliable: false }); if (c) { c.friend = true; friends.push(c); wire(c); } } setTimeout(ask, 8000); };
+      const around = () => { if (open || detour || !this.alive) return; detour = relayGuest(this.id, this.peer.id); wire(detour); ask(); };
+      wire(direct); clock = setTimeout(around, 3000); this.peer.on('error', e => e.type !== 'peer-unavailable' ? around() : String(e.message).endsWith(this.id) ? end('absent') : 0); });
   }
+  /* A guest with a direct line to the holder also answers for the room, for anyone who can reach them but not the holder.
+     Two devices on one Wi-Fi often cannot see each other, while both can reach a phone on mobile data. */
+  async help() {
+    const link = this.link; for (let i = 1; i <= HELPERS; i++) {
+      let p; try { p = await openPeer(`${this.id}-via${i}`); } catch (e) { if (e?.type === 'unavailable-id') continue; return; }
+      if (!this.alive || this.link !== link) return p.destroy(); this.helper = p; p.on('error', () => {}); p.on('disconnected', () => { if (this.helper === p && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch {} }, 1500); });
+      const up = m => { if (this.link?.open) this.link.send(m); };
+      p.on('connection', c => {
+        c.on('open', () => { if (this.helper !== p || this.helped.has(c.peer) || this.helped.size >= ROOM_MAX) return c.close(); c.heard = Date.now(); this.helped.set(c.peer, c); const u = { [this.peer.id]: this.mine }; for (const [q, v] of this.states) u[q] = v; c.send({ u }); });
+        c.on('data', m => { if (this.helped.get(c.peer) !== c) return; c.heard = Date.now(); if (m?.s && JSON.stringify(m.s).length < 1200) up({ f: { [c.peer]: m.s } }); });
+        c.on('close', () => { if (this.helped.get(c.peer) !== c) return; this.helped.delete(c.peer); up({ fx: [c.peer] }); });
+      }); return;
+    }
+  }
+  unhelp() { const p = this.helper, all = [...this.helped.values()]; this.helper = null; this.helped.clear(); all.forEach(c => c.close()); if (p) setTimeout(() => p.destroy(), 150); }
   beHost() {
     this.host = true; const p = this.peer; p.on('disconnected', () => { if (this.alive && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch {} }, 1500); });
     const meet = c => {
       c.on('open', () => { if (this.conns.has(c.peer)) return c.close(); if (this.conns.size >= ROOM_MAX - 1) { c.send({ full: 1 }); setTimeout(() => c.close(), 400); return; } c.heard = Date.now(); this.conns.set(c.peer, c); const u = { [p.id]: this.mine }; for (const [q, v] of this.states) u[q] = v; c.send({ u }); });
-      c.on('data', m => { if (this.conns.get(c.peer) !== c) return; c.heard = Date.now(); if (m?.s && JSON.stringify(m.s).length < 1200) this.put(c.peer, m.s); });      // the name on a state is who sent it, not what they claim
+      c.on('data', m => { if (this.conns.get(c.peer) !== c) return; c.heard = Date.now(); if (m?.s && JSON.stringify(m.s).length < 1200) this.put(c.peer, m.s);      // the name on a state is who sent it, not what they claim
+        if (m?.f && typeof m.f === 'object') for (const q of Object.keys(m.f).slice(0, 2)) { if (!/^[\w-]{8,64}$/.test(q) || this.conns.has(q) || (this.via.has(q) ? this.via.get(q) !== c : this.states.has(q)) || JSON.stringify(m.f[q])?.length > 1200) continue; this.put(q, m.f[q]); if (this.states.has(q)) this.via.set(q, c); }
+        if (Array.isArray(m?.fx)) this.drop(m.fx.filter(q => this.via.get(q) === c)); });
       c.on('close', () => this.unlink(c));
     };
     p.on('connection', meet); this.relay?.stop(); this.relay = new RelayHost(this.id, q => this.conns.has(q), meet);
     this.run();
   }
-  unlink(c) { if (this.conns.get(c.peer) !== c) return; this.conns.delete(c.peer); this.gone(c.peer); for (const o of this.conns.values()) if (o.open) o.send({ x: [c.peer] }); }
+  unlink(c) { if (this.conns.get(c.peer) !== c) return; this.conns.delete(c.peer); this.drop([c.peer, ...[...this.via].filter(([, v]) => v === c).map(([q]) => q)]); }
+  drop(x) { if (!x.length) return; for (const q of x) { this.via.delete(q); this.gone(q); } for (const o of this.conns.values()) if (o.open) o.send({ x }); }
   run() {
     clearInterval(this.timer); this.beat = 0; this.fresh = true;
     this.timer = setInterval(() => {
@@ -169,12 +188,12 @@ class DirectRoom {
         for (const c of [...this.conns.values()]) if (now - c.heard > 9000) { c.close(); this.unlink(c); }
         if (!this.dirty.size && !this.fresh && !quiet) return; const u = {}; if (this.fresh || quiet) u[this.peer.id] = this.mine; for (const q of this.dirty) if (this.states.has(q)) u[q] = this.states.get(q); this.dirty.clear();
         for (const c of this.conns.values()) if (c.open && !(c.dataChannel?.bufferedAmount > 65536)) c.send({ u });
-      } else { if (now - this.heard > 9000) return this.lost(); if (!this.fresh && !quiet) return; if (this.link?.open && !(this.link.dataChannel?.bufferedAmount > 65536)) this.link.send({ s: this.mine }); }
+      } else { for (const c of [...this.helped.values()]) if (now - c.heard > 9000) c.close(); if (now - this.heard > 9000) return this.lost(); if (!this.fresh && !quiet) return; if (this.link?.open && !(this.link.dataChannel?.bufferedAmount > 65536)) this.link.send({ s: this.mine }); }
       this.fresh = false; this.beat = now;
     }, 50);
   }
   async lost() {                                            // the holder went away: everyone meets again under the same name
-    if (!this.alive || this.host || !this.link) return; const c = this.link; this.link = null; clearInterval(this.timer); c.close(); this.peer.destroy(); for (const p of [...this.states.keys()]) this.gone(p);
+    if (!this.alive || this.host || !this.link) return; const c = this.link; this.link = null; clearInterval(this.timer); this.unhelp(); c.close(); this.peer.destroy(); for (const p of [...this.states.keys()]) this.gone(p);
     if (this.full) { this.alive = false; return this.fail?.({ code: 'limit_reached' }); }
     this.up?.(false); await wait(300 + Math.random() * 1500);
     for (let i = 0; i < 5 && this.alive; i++) { try { await this.start(); this.up?.(true); return; } catch { await wait(2000); } }
@@ -182,7 +201,7 @@ class DirectRoom {
   }
   async presence(patch) { const n = { ...this.mine, ...patch }; for (const q in n) if (n[q] === null) delete n[q]; this.mine = n; this.fresh = true; }
   onPeers(fn, fail) { this.handler = fn; this.fail = fail; for (const p of this.states.keys()) this.tell('joined', [this.who(p)]); return () => { this.handler = this.fail = null; }; }
-  async leave() { this.alive = false; this.relay?.stop(); clearInterval(this.timer); this.link?.close(); for (const c of this.conns.values()) c.close(); const p = this.peer; setTimeout(() => p?.destroy(), 150); }
+  async leave() { this.alive = false; this.relay?.stop(); clearInterval(this.timer); this.unhelp(); this.link?.close(); for (const c of this.conns.values()) c.close(); const p = this.peer; setTimeout(() => p?.destroy(), 150); }
 }
 const directApi = () => { let up = () => {}; return { direct: true, peers: () => [], onPeers: () => () => {}, presence: async () => {}, onConnection: h => { up = h; h(true); return () => {}; },
   async join(name) { await loadPeer(); const room = new DirectRoom('skidloop-' + name.replace('skid-', '')); room.up = q => up(q); await room.start(); return room; } }; };
@@ -205,7 +224,7 @@ const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag)
 let netKey = '';
 function drawNet(force) {
   const people = [...net.ghosts.values()].filter(g => g.name).map(g => [g.name, g.color, VEHICLES[g.vehicle]?.name || '', g.buf.length > 0]);
-  const key = JSON.stringify([net.state, net.up, net.code, net.why, net.busy, net.open, people, net.me]); if (!force && key === netKey) return; netKey = key;
+  const key = JSON.stringify([net.state, net.up, net.code, net.why, net.busy, net.open, people, net.me, net.room?.host && net.room.relay?.reached(), !!net.room?.link?.friend]); if (!force && key === netKey) return; netKey = key;
   $('netline').textContent = net.code ? `Room ${net.code}, ${people.length + 1} here` : '';
   if (!force && document.activeElement?.closest?.('[data-net]')) return;                 // don't redraw under someone who is typing
   document.querySelectorAll('[data-net]').forEach((box, i) => {
@@ -216,7 +235,7 @@ function drawNet(force) {
       const name = el('input', { id: 'net-name-' + i, value: net.name, maxLength: 14, autocomplete: 'off', spellcheck: false }); name.onchange = () => { net.name = cleanName(name.value) || net.name; name.value = net.name; save('skidloop.name', net.name); netSend(performance.now(), true); }; name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
       const nameRow = el('label', {}, 'Your name', name);
       if (net.code) {
-        kids.push(el('div', { className: 'code', textContent: net.code }), el('p', { textContent: net.up ? 'Others can join with this code. Everyone else is a ghost, so nobody can bump into you. Road, hazard and weather choices are your own: each player sees their own.' + (net.room?.link?.relay ? ' You are connected through a relay, so others may look slightly behind.' : '') : 'Reconnecting…' }));
+        kids.push(el('div', { className: 'code', textContent: net.code }), el('p', { textContent: net.up ? 'Others can join with this code. Everyone else is a ghost, so nobody can bump into you. Road, hazard and weather choices are your own: each player sees their own.' + (net.room?.link?.relay ? ' You are connected through a relay, so others may look slightly behind.' : net.room?.link?.friend ? ' You are connected through another player in the room.' : '') : 'Reconnecting…' }));
         const list = el('ul', {}, el('li', {}, el('i', { style: 'background:#ff6a2b' }), net.name + ' (you)')); for (const [n, c, v, driving] of people) list.append(el('li', {}, el('i', { style: 'background:' + c }), `${n}, ${driving ? v : 'in the menu'}`)); kids.push(list);
         if (net.api.direct && /^https?:/.test(location.protocol)) { const b = el('button', { textContent: 'Copy invite link', style: 'width:100%;margin-bottom:12px;background:var(--acid)' }); b.onclick = async () => { try { await navigator.clipboard.writeText(roomLink()); b.textContent = 'Copied. Send it to your friends'; } catch { b.textContent = roomLink(); } }; kids.push(b); }
         kids.push(nameRow);
@@ -226,6 +245,7 @@ function drawNet(force) {
         const code = el('input', { id: 'net-code-' + i, maxLength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, placeholder: 'K7QP' }), go = el('button', { textContent: 'Join' }); go.onclick = () => netJoin(code.value); code.onkeydown = e => { if (e.key === 'Enter') netJoin(code.value); }; kids.push(el('div', { className: 'two' }, el('label', {}, 'Room code', code), go));
         if (net.open.length) { const list = el('ul', { style: 'margin:12px 0 0' }); for (const [c, n] of net.open) { const b = el('button', { textContent: 'Join' }); b.onclick = () => netJoin(c); list.append(el('li', {}, `Room ${c}, ${n} driving`, b)); } kids.push(list); }
       }
+      if (net.api.direct) { const R = net.room?.host && net.room.relay; kids.push(el('p', { style: 'margin:10px 0 0;font-size:15px;opacity:.75', textContent: 'Game version ' + (window.gameVersion || '?') + (R ? `. Backup relays reached: ${R.reached()} of ${RELAYS.length}` : '') })); }
       if (net.why) kids.push(el('p', { style: 'margin:10px 0 0;font-weight:600', role: 'status', textContent: net.why }));
     }
     box.replaceChildren(...kids);

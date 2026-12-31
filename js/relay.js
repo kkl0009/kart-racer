@@ -57,19 +57,21 @@ class RelayConn {
 class RelayHost {
   constructor(code, taken, onGuest) {
     this.alive = !!window.crypto?.subtle; this.links = []; this.guests = new Map(); if (!this.alive) return;
-    relayKeys(code).then(K => { const start = (url, wait) => { if (!this.alive) return; const link = new Mqtt(url, K.topic + '/h', () => { wait = 4000; }, async (b, via) => {
+    relayKeys(code).then(K => { const start = (url, wait) => { if (!this.alive) return; const link = new Mqtt(url, K.topic + '/h', () => { wait = 4000; drawNet(); }, async (b, via) => {
       if (b.length > 4000) return; const e = await K.open(b); if (!this.alive || !e || typeof e.i !== 'string' || !/^[\w-]{8,64}$/.test(e.i)) return; let c = this.guests.get(e.i);
       if (e.hi) { if (c || taken(e.i) || this.guests.size > 24) return; c = new RelayConn(e.i, async m => via.send(K.topic + '/' + e.i, await K.lock(m))); c.via = via; this.guests.set(e.i, c); c.on('close', () => { if (this.guests.get(e.i) === c) this.guests.delete(e.i); }); onGuest(c); c.open = true; c.emit('open'); return; }
       if (!c || c.via !== via) return; if (e.m?.bye) c.shut(); else if (e.m) c.emit('data', e.m);
-    }, l => { for (const c of [...this.guests.values()]) if (c.via === l) c.shut(); if (this.alive) setTimeout(() => start(url, Math.min(60000, wait * 2)), wait); }); this.links = this.links.filter(l => !l.dead); this.links.push(link); }; for (const u of RELAYS) start(u, 4000); }).catch(() => {});
+    }, l => { drawNet(); for (const c of [...this.guests.values()]) if (c.via === l) c.shut(); if (this.alive) setTimeout(() => start(url, Math.min(60000, wait * 2)), wait); }); this.links = this.links.filter(l => !l.dead); this.links.push(link); }; for (const u of RELAYS) start(u, 4000); }).catch(() => {});
   }
+  reached() { return this.links.filter(l => l.up).length; }
   stop() { this.alive = false; const g = [...this.guests.values()]; g.forEach(c => c.close()); setTimeout(() => this.links.forEach(l => l.stop()), g.length ? 400 : 0); }
 }
 /* the guest's side: knocks on every relay and keeps the one that answers first */
 function relayGuest(code, me) {
-  const conn = new RelayConn('holder', () => {}); if (!window.crypto?.subtle) return conn; let links = [], knock;
+  const conn = new RelayConn('holder', () => {}); if (!window.crypto?.subtle) return conn; let links = [], knock; const reached = new Set();
+  conn.report = () => reached.size ? `This device reached ${reached.size} of ${RELAYS.length} backup relays, but the room did not answer there: its owner may have an older version of the game open, or their network blocks relays.` : 'This device could not reach any backup relay.';
   const end = conn.shut.bind(conn); conn.shut = () => { clearInterval(knock); end(); setTimeout(() => links.forEach(l => l.stop()), 300); };
-  relayKeys(code).then(K => { if (conn.over) return; const hi = l => K.lock({ i: me, hi: 1 }).then(b => { if (!conn.open && !conn.over && l.up) l.send(K.topic + '/h', b); });
+  relayKeys(code).then(K => { if (conn.over) return; const hi = l => reached.add(l) && K.lock({ i: me, hi: 1 }).then(b => { if (!conn.open && !conn.over && l.up) l.send(K.topic + '/h', b); });
     links = RELAYS.map(url => new Mqtt(url, K.topic + '/' + me, hi, async (b, via) => { const m = await K.open(b); if (!m || conn.over || (conn.via && conn.via !== via)) return;
       if (!conn.open) { if (m.bye) return; conn.via = via; conn.out = async q => via.send(K.topic + '/h', await K.lock({ i: me, m: q })); conn.open = true; clearInterval(knock); links.filter(l => l !== via).forEach(l => l.stop()); conn.emit('open'); }
       if (m.bye) conn.shut(); else conn.emit('data', m); }, l => { if (conn.via === l) conn.shut(); }));

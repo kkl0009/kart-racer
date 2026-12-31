@@ -96,7 +96,7 @@ const TUNING = {
     ['wetGrip', 'Asphalt grip in rain', .15, .02, 1, .01, 'Light rain keeps more of it, a downpour less'],
     ['snowGrip', 'Asphalt grip in snowfall', .3, .02, 1, .01],
     ['fordSpeed', 'Top speed in shallow water', .7, .2, 1, .01],
-    ['outT', 'Frames before you are put back', 62, 20, 180, 2],
+    ['outT', 'Frames before you are put back', 104, 20, 180, 2],
   ],
   'Camera': [
     ['camDist', 'Distance', 5.4, 3, 12, .1],
