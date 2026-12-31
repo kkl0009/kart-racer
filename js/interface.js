@@ -2,7 +2,7 @@
 /* ================================================================
    INTERFACE
    ================================================================ */
-const btnNames = a => map[a].map(i => BTN[i]).join(' or ') || 'Not set';
+const btnNames = (a, p = padObj) => map[a].map(i => namesFor(p)[i]).join(' or ') || 'Not set';
 const KN = { accel: 'W or ↑', brake: 'S or ↓', drift: 'Space', cell: 'Shift', look: 'C', kick: 'F', trickA: 'Q', trickB: 'E' };
 function drawPick() { document.querySelectorAll('[data-haz]').forEach(e => { e.innerHTML = Object.entries(HAZ).map(([id, [n, c]]) => `<button data-h="${id}" class="${haz.has(id) ? '' : 'off'}" aria-pressed="${haz.has(id)}"><i style="background:${c}"></i>${n}</button>`).join(''); });
   const dots = (list, on) => list.map(([id, n, c]) => `<button data-id="${id}" aria-pressed="${id === on}"><i style="background:${c}"></i>${n}</button>`).join('');
@@ -32,12 +32,12 @@ function drawTricks() {
 }
 function drawKeys() {
   drawTricks();
-  const rows = [['Steer', 'Left stick', 'A D or ← →'], ...Object.keys(ACTIONS).map(a => [ACTIONS[a][0], btnNames(a), KN[a]]), ['Look around', 'Right stick, on the ground or gliding. Click it to snap back', 'Drag the mouse'], ['Front or back flip', 'Tap the D-pad or flick the right stick, up or down', 'Tap I or K'], ['Barrel roll', 'Same, left or right', 'Tap J or L'], ...(VH.wheelies ? [['Wheelie', 'D-pad, up to lift and down to drop, on the ground', 'I and K']] : []), ['Taunts', 'D-pad on the ground: left, right or down', 'J, L or K'], ['Glide', 'Left stick: pull back to climb, push forward to dive. Brake folds the glider', 'K climbs, I dives'], ['Back to track', 'Button in the pause menu', 'R'], ['Menus', 'D-pad or left stick to move, A to choose, B to go back. LB and RB jump between sections, the right stick scrolls', 'Arrow keys and Enter'], ['Vehicle or road', 'In the menus', 'V or G'], ['Weather or time of day', 'In the menus', 'N or Y'], ['Hazards on or off', 'In the menus', 'B'], ['Next song', 'Click the right stick, in a menu', 'O'], ['Music on or off', 'In the menus', 'U'], ['Menu / restart', 'Menu / View', 'Esc / Backspace']];
+  const rows = [['Steer', 'Left stick', 'A D or ← →'], ...Object.keys(ACTIONS).map(a => [ACTIONS[a][0], btnNames(a), KN[a]]), ['Look around', 'Right stick, on the ground or gliding. Click it to snap back', 'Drag the mouse'], ['Front or back flip', 'Tap the D-pad or flick the right stick, up or down', 'Tap I or K'], ['Barrel roll', 'Same, left or right', 'Tap J or L'], ...(VH.wheelies ? [['Wheelie', 'D-pad, up to lift and down to drop, on the ground', 'I and K']] : []), ['Taunts', 'D-pad on the ground: left, right or down', 'J, L or K'], ['Glide', 'Left stick: pull back to climb, push forward to dive. Brake folds the glider', 'K climbs, I dives'], ['Back to track', 'Button in the pause menu', 'R'], ['Menus', 'D-pad or left stick to move, A to choose, B to go back. ' + namesFor(padObj)[4] + ' and ' + namesFor(padObj)[5] + ' jump between sections, the right stick scrolls', 'Arrow keys and Enter'], ['Vehicle or road', 'In the menus', 'V or G'], ['Weather or time of day', 'In the menus', 'N or Y'], ['Hazards on or off', 'In the menus', 'B'], ['Next song', 'Click the right stick, in a menu', 'O'], ['Music on or off', 'In the menus', 'U'], ['Menu / restart', isSwitch(padObj) ? '+ / −' : 'Menu / View', 'Esc / Backspace']];
   if (touchOn) {
     $('keyhead').innerHTML = '<tr><th>Action</th><th>Touch</th></tr>';
     $('keyrows').innerHTML = [['Steer', 'Drag your left thumb anywhere on the left side'], ['Drive', autoGas ? 'Automatic' : 'Hold Go'], [VH.noHop ? 'Drift' : 'Hop and drift', VH.noHop ? 'Hold Drift and steer to powerslide' : 'Hold Drift'], ['Trick', 'In the air, aim with your left thumb and tap Trick 1, Trick 2 or 1 + 2'], ['Nitrous', 'Collect blue bottles, then hold Nitro'], ['Kick', 'Tap Kick when it appears: a racer is close enough'], ['Look around', 'Hold the eye button and slide your thumb. Tap it to snap back'], ['Flip or roll', 'In the air, swipe on the right side. Tap a trick button straight after to turn it into that trick'], ...(VH.wheelies ? [['Wheelie', 'On the ground, swipe up on the right side. Swipe down to drop it']] : []), ['Taunts', 'On the ground, swipe left, right or down on the right side'], ['Glide', 'Off the pink ramp: drag your left thumb down to climb, up to dive. Brake folds the glider'], ['Start boost', 'Hold Drift just after the 2'], ['Slow or reverse', 'Hold Brake']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''); return;
   }
-  $('keyhead').innerHTML = '<tr><th>Action</th><th>Xbox controller</th><th>Keyboard</th></tr>';
+  $('keyhead').innerHTML = '<tr><th>Action</th><th>' + (isSwitch(padObj) ? 'Switch' : 'Xbox') + ' controller</th><th>Keyboard</th></tr>';
   $('keyrows').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
 }
 function drawRemap() {
@@ -123,9 +123,10 @@ function drawHud() {
   $('tslip').textContent = Math.round(k.slip / DEG) + '°'; $('tair').textContent = k.air + ' frames';
   $('stick').firstElementChild.style.left = `calc(${50 + lastStick * 47}% - 5px)`; $('tbtn').textContent = lastNames || 'none';
 }
-let padMsg = '';
+let padMsg = '', padSw = false;
 function drawPad() {
-  const ok = !!padObj, m = padError ? 'This page is not allowed to read controllers. Open the game on its own page instead, or use the keyboard.' : ok ? 'Controller connected' + (padObj.mapping === 'standard' ? '. Move with the D-pad or left stick, A to choose.' : ', but in a non-standard layout. You may need to remap it in the menu.') : touchOn ? 'Touch controls are on. Turn your phone sideways for the best view. A Bluetooth controller also works.' : 'No controller yet. Connect it, click this page, then press any button on it.';
+  if (padObj && isSwitch(padObj) !== padSw) { padSw = !padSw; drawRemap(); document.querySelectorAll('[data-b]').forEach(e => { e.textContent = namesFor(padObj)[+e.dataset.b]; }); }      // every label follows the controller in use
+  const ok = !!padObj, m = padError ? 'This page is not allowed to read controllers. Open the game on its own page instead, or use the keyboard.' : ok ? (padSw ? 'Switch controller connected' : 'Controller connected') + (padSw && /firefox/i.test(navigator.userAgent) ? '. If its sticks do nothing, use a USB cable, or play in Chrome or Edge.' : padObj.mapping === 'standard' ? '. Move with the D-pad or left stick, A to choose.' : ', but in a non-standard layout. You may need to remap it in the menu.') : touchOn ? 'Touch controls are on. Turn your phone sideways for the best view. A Bluetooth controller also works.' : 'No controller yet. Connect it, click this page, then press any button on it.';
   if (m !== padMsg) { padMsg = m; document.querySelectorAll('[data-pad]').forEach(e => { e.textContent = m; e.classList.toggle('ok', ok); }); }
 }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }

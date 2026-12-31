@@ -1,8 +1,21 @@
 'use strict';
 /* ================================================================
-   INPUT  Xbox controller first, keyboard as a fallback
+   INPUT  Xbox controller first, Switch Pro Controller, and keyboard as a fallback
    ================================================================ */
 const BTN = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D-up', 'D-down', 'D-left', 'D-right', 'Xbox'];
+const BTN_SW = ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'Left stick', 'Right stick', 'D-up', 'D-down', 'D-left', 'D-right', 'Home', 'Capture'];
+/* A Switch Pro Controller sits in the hand like an Xbox one, so buttons keep their places and only the names change: the bottom
+   button drives on both, and is called A on one and B on the other. In menus it goes by the letter: A chooses, B goes back. */
+const isSwitch = p => !!p && /057e|nintendo|pro controller|joy-con/i.test(p.id || ''), namesFor = p => isSwitch(p) ? BTN_SW : BTN, reachOf = {};
+/* Its sticks stop short of full travel, by an amount that differs from one to the next: learn it while they are used.
+   Browsers that do not know the controller give raw numbers, with the D-pad as one eight-way value */
+function readable(p) {
+  if (!isSwitch(p)) return p; const raw = p.mapping !== 'standard', wide = raw && p.axes.length > 9, ax = wide ? [0, 1, 3, 4].map(i => p.axes[i] || 0) : [0, 1, 2, 3].map(i => p.axes[i] || 0), key = p.index + p.id, m = reachOf[key] ||= [.78, .78]; let buttons = [...p.buttons];
+  for (const j of [0, 1]) { const x = ax[j * 2], y = ax[j * 2 + 1]; m[j] = Math.min(1, Math.max(m[j], Math.abs(x), Math.abs(y))); ax[j * 2] = clamp(x / m[j], -1, 1); ax[j * 2 + 1] = clamp(y / m[j], -1, 1); }
+  buttons = buttons.map(b => b.pressed && !(b.value > .3) ? { pressed: true, value: 1 } : b);
+  if (raw) { const none = { pressed: false, value: 0 }, h = (wide ? p.axes[9] : 9) * 3.5 + 3.5, d = Math.round(h), on = d >= 0 && d < 8 && Math.abs(h - d) < .15, hat = l => on && l.includes(d) ? { pressed: true, value: 1 } : none; buttons = [...buttons.slice(0, 12), hat([7, 0, 1]), hat([3, 4, 5]), hat([5, 6, 7]), hat([1, 2, 3]), buttons[12] || none]; }
+  return { id: p.id, index: p.index, connected: p.connected, mapping: 'standard', buttons, axes: ax, vibrationActuator: p.vibrationActuator };
+}
 const ACTIONS = { accel: ['Accelerate', [0]], brake: ['Brake, reverse', [6]], drift: ['Hop and drift', [7]], cell: ['Nitrous (hold)', [4]], look: ['Look behind', [2]], kick: ['Kick a racer beside you', [1]], trickA: ['Trick button 1 (in the air)', [2]], trickB: ['Trick button 2 (in the air)', [3]] };
 const AIR = ['trickA', 'trickB'], GROUND = ['look'];      // these pairs may share a button, since they never apply together
 const defMap = () => Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, [...v[1]]]));
@@ -14,10 +27,10 @@ const down = new Set(), hit = new Set();
 let capture = null, padError = false, padWas = [], padObj = null, rsWas = false, camHold = false; const drag = window.lookDrag = { x: 0, y: 0, on: false };      // drag: looking around with the mouse or a finger
 function readPad() {
   let list = [];
-  try { list = [...navigator.getGamepads()].filter(Boolean); padError = false; } catch { padError = true; }
+  try { list = [...navigator.getGamepads()].filter(Boolean).map(readable); padError = false; } catch { padError = true; }
   if (splitOn()&& mode !== 'pause') return padObj = seatPads()[0];      // split screen: everyone keeps their own
   // prefer whichever pad is being touched
-  padObj = list.find(p => p.connected && p.buttons.some(b => b.pressed)) || list.find(p => p.connected && p.mapping === 'standard') || list[0] || null;
+  padObj = list.find(p => p.connected && p.buttons.some(b => b.pressed)) || list.find(p => p.connected && p.index === padObj?.index) || list.find(p => p.connected && p.mapping === 'standard') || list[0] || null;
   return padObj;
 }
 function dead(v) { const a = Math.abs(v); return a < .16 ? 0 : Math.sign(v) * Math.min(1, (a - .16) / .74); }
@@ -58,8 +71,8 @@ function readInput() {
   inp.skyHit = edge(5); inp.recoverHit = hit.has('KeyR'); inp.hazHit = edge(3);
   inp.confirm = hit.has('Enter');
   const typing = document.activeElement?.matches?.('input:not([type=range])'), key = c => !typing && down.has(c), sx = p?.axes[0] || 0, sy = p?.axes[1] || 0, side = Math.abs(sx) > Math.abs(sy);
-  inp.nav = { x: b[15] || key('ArrowRight') || side && sx > .55 ? 1 : b[14] || key('ArrowLeft') || side && sx < -.55 ? -1 : 0, y: b[13] || key('ArrowDown') || !side && sy > .55 ? 1 : b[12] || key('ArrowUp') || !side && sy < -.55 ? -1 : 0, a: edge(0) || hit.has('Enter') && navUsed && !!navAt && !document.activeElement?.matches?.('button, input'), b: edge(1), lb: edge(4), rb: edge(5), start: edge(9), scroll: dead(p?.axes[3] || 0) };
-  inp.names = b.map((v, i) => v ? BTN[i] : 0).filter(Boolean);
+  inp.nav = { x: b[15] || key('ArrowRight') || side && sx > .55 ? 1 : b[14] || key('ArrowLeft') || side && sx < -.55 ? -1 : 0, y: b[13] || key('ArrowDown') || !side && sy > .55 ? 1 : b[12] || key('ArrowUp') || !side && sy < -.55 ? -1 : 0, a: edge(isSwitch(p) ? 1 : 0) || hit.has('Enter') && navUsed && !!navAt && !document.activeElement?.matches?.('button, input'), b: edge(isSwitch(p) ? 0 : 1), lb: edge(4), rb: edge(5), start: edge(9), scroll: dead(p?.axes[3] || 0) };
+  inp.names = b.map((v, i) => v ? namesFor(p)[i] : 0).filter(Boolean);
   prevAct = { ...inp }; padWas = b; if (p) padWasBy[p.index] = b; if (!(splitOn() && mode !== 'pause')) for (const q of allPads()) if (q.index !== p?.index) padWasBy[q.index] = padDown(q); hit.clear();
   return inp;
 }
