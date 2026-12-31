@@ -11,10 +11,11 @@ if (!load('skidloop.map2', {}).kick) { if (map.brake.includes(1)) map.brake = ma
 const KEYS = { accel: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], drift: ['Space'], cell: ['ShiftLeft', 'ShiftRight'], look: ['KeyC'], kick: ['KeyF'], trickA: ['KeyQ'], trickB: ['KeyE'] };
 const KTRICK = { KeyI: 'up', KeyK: 'down', KeyJ: 'left', KeyL: 'right' };
 const down = new Set(), hit = new Set();
-let capture = null, padError = false, padWas = [], padObj = null, rsWas = false, camHold = false; const drag = { x: 0, y: 0, on: false };      // drag: looking around with the mouse or a finger
+let capture = null, padError = false, padWas = [], padObj = null, rsWas = false, camHold = false; const drag = window.lookDrag = { x: 0, y: 0, on: false };      // drag: looking around with the mouse or a finger
 function readPad() {
   let list = [];
   try { list = [...navigator.getGamepads()].filter(Boolean); padError = false; } catch { padError = true; }
+  if (splitOn()&& mode !== 'pause') return padObj = seatPads()[0];      // split screen: everyone keeps their own
   // prefer whichever pad is being touched
   padObj = list.find(p => p.connected && p.buttons.some(b => b.pressed)) || list.find(p => p.connected && p.mapping === 'standard') || list[0] || null;
   return padObj;
@@ -23,7 +24,7 @@ function dead(v) { const a = Math.abs(v); return a < .16 ? 0 : Math.sign(v) * Ma
 let prevAct = {}, keyStick = 0;
 function readInput() {
   const p = readPad(), b = p ? p.buttons.map((x, i) => i === 6 || i === 7 ? x.value > .3 : x.pressed) : [];
-  const edge = i => b[i] && !padWas[i];
+  padWas = p ? padWasBy[p.index] || padWas : []; const edge = i => b[i] && !padWas[i];
   if (capture) {
     const i = b.findIndex((v, k) => v && !padWas[k]);
     if (i >= 0) { if (i !== 9 && i !== 8) { for (const a in map) if (!(AIR.includes(a) && GROUND.includes(capture)) && !(GROUND.includes(a) && AIR.includes(capture))) map[a] = map[a].filter(q => q !== i); map[capture] = [i]; save('skidloop.map2', map); } capture = null; drawRemap(); }
@@ -59,11 +60,11 @@ function readInput() {
   const typing = document.activeElement?.matches?.('input:not([type=range])'), key = c => !typing && down.has(c), sx = p?.axes[0] || 0, sy = p?.axes[1] || 0, side = Math.abs(sx) > Math.abs(sy);
   inp.nav = { x: b[15] || key('ArrowRight') || side && sx > .55 ? 1 : b[14] || key('ArrowLeft') || side && sx < -.55 ? -1 : 0, y: b[13] || key('ArrowDown') || !side && sy > .55 ? 1 : b[12] || key('ArrowUp') || !side && sy < -.55 ? -1 : 0, a: edge(0) || hit.has('Enter') && navUsed && !!navAt && !document.activeElement?.matches?.('button, input'), b: edge(1), lb: edge(4), rb: edge(5), start: edge(9), scroll: dead(p?.axes[3] || 0) };
   inp.names = b.map((v, i) => v ? BTN[i] : 0).filter(Boolean);
-  prevAct = { ...inp }; padWas = b; hit.clear();
+  prevAct = { ...inp }; padWas = b; if (p) padWasBy[p.index] = b; if (!(splitOn() && mode !== 'pause')) for (const q of allPads()) if (q.index !== p?.index) padWasBy[q.index] = padDown(q); hit.clear();
   return inp;
 }
 let rumbleEnd = 0;
-function rumble(ms, strong, weak = strong) { if (quiet) return; try { rumbleEnd = performance.now() + ms; if (touchOn) navigator.vibrate?.(Math.min(60, ms * strong)); padObj?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {}); } catch {} }
+function rumble(ms, strong, weak = strong) { if (quiet) return; if (who) { try { who.pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {}); } catch {} return; } try { rumbleEnd = performance.now() + ms; if (touchOn) navigator.vibrate?.(Math.min(60, ms * strong)); padObj?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {}); } catch {} }
 addEventListener('keydown', e => {
   if (e.target.matches?.('input')) return;
   wakeAudio(); setTouch(false);

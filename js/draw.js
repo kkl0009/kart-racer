@@ -1,7 +1,7 @@
 'use strict';
 /* render state is blended between the last two physics steps */
 const SNAP = ['x', 'y', 'z', 'yaw', 'dir', 'pitch', 'roll', 'vis', 'squash', 'slip', 'lean', 'wrot', 'open', 'sink', 'susp', 'wall'], CS = ['yaw', 'ky', 'fov', 'oy', 'op'];
-let heatUp = 0, lastFire = 'mini1'; let A = {}, CA = {}; const snap = () => { for (const q of SNAP) A[q] = k[q]; for (const q of CS) CA[q] = camS[q]; }; snapCam(); snap();
+let heatUp = 0, lastFire = 'mini1'; let A = {}, CA = {}; const snap = () => { for (const q of SNAP) A[q] = k[q]; for (const q of CS) CA[q] = camS[q]; if (typeof racers !== 'undefined') for (const r of racers) if (!r.k.far) { r.prev = r.cur; if (r.mate) Object.assign(r.CA, r.cam); } }; snapCam(); snap();
 let spinA = 0, wheelA = 0, lean = 0, bank = 0, far = 0, t0 = 0, lookB = 0, airUp = 0, stillB = 0;
 /* Poses a vehicle and its rider from a small state, so other players' ghosts move exactly as you do. */
 function poseVehicle(m, vehicle, s, T, al) {
@@ -51,7 +51,19 @@ function poseVehicle(m, vehicle, s, T, al) {
   if (s.down) { toppled(m, s.down, s.al ?? 1); throwRider(m, s.down, s.al ?? 1); return; } seatRider(m);
   m.driver.apply(pose, W);
 }
+/* the chase camera, for whoever is k. v = where they are drawn, CA = where the camera was a step ago */
+function aimCam(v, steep, CA, al, dt) {
+    const y = CA.yaw + wrap(camS.yaw - CA.yaw) * al + (camS.back ? Math.PI : 0) + lerp(CA.oy, camS.oy, al), op = lerp(CA.op, camS.op, al), look = smooth(Math.hypot(wrap(lerp(CA.oy, camS.oy, al)), op) * 2.5), ky = lerp(CA.ky, camS.ky, al), sx = Math.sin(y), cz = Math.cos(y);
+    far += ((k.glide ? 1 : 0) - far) * Math.min(1, dt * 3); const cd = P.camDist * (1 + far * .55), ch = P.camHeight - far * .15;
+    let cx = v.x - sx * cd, cy = ky + ch, czz = v.z - cz * cd; if (steep) { const q = 2.6 * smooth(v.wall); cx -= k.wv.nx * q; czz -= k.wv.nz * q; } cy = Math.max(cy, ground(cx, czz).h + .8, k.out ? roadY(k.s) * (k.out === 'pit' ? 1 : 0) + 1.2 : -99);
+    let ax = v.x + sx * 2.2, ay = lerp(ky, v.y, .45) + (k.down ? .8 : 1) + far * .55, az = v.z + cz * 2.2;
+    if (look > 0) { const ty = v.y + .95 + far * 1.3, el = clamp(Math.atan2(ch - .95, cd) + op, -.5, 1.45), R = Math.hypot(cd, ch - .95), qx = v.x - sx * R * Math.cos(el), qz = v.z - cz * R * Math.cos(el), qy = Math.max(ty + R * Math.sin(el), ground(qx, qz).h + .3); cx = lerp(cx, qx, look); cy = lerp(cy, qy, look); czz = lerp(czz, qz, look); ax = lerp(ax, v.x, look); ay = lerp(ay, ty, look); az = lerp(az, v.z, look); }
+    const fell = k.out === 'pit' ? smooth(k.outT / 30) : 0; if (fell) { ax = lerp(ax, v.x, fell); ay = lerp(ay, v.y + 1.1, fell); az = lerp(az, v.z, fell); }      // watch them go
+    cam.position.set(cx, cy, czz); cam.lookAt(ax, ay, az);
+    cam.fov = lerp(CA.fov, camS.fov, al) * (cam.aspect < 1 ? 1.25 : 1) * (1 - fell * .3 * smooth(k.outT / 80));
+}
 function draw(al, now, dt) {
+  cam.aspect = innerWidth / innerHeight; { const vs = views(); if (vs && vs.length > 2) cam.aspect = innerWidth / innerHeight; else if (vs) cam.aspect *= 2; }
   const v = {}; for (const q of SNAP) v[q] = q === 'yaw' || q === 'dir' ? A[q] + wrap(k[q] - A[q]) * al : lerp(A[q], k[q], al);
   v.turn = v.vis;
   if (Math.hypot(k.x - A.x, k.z - A.z) > 5) { v.x = k.x; v.y = k.y; v.z = k.z; }
@@ -80,21 +92,14 @@ function draw(al, now, dt) {
   rig.visible = mode !== 'show'; if (mode === 'show') { blob.visible = false; const p = drawShow(now, dt); v.x = p.x; v.y = p.y; v.z = p.z; }
   else if (mode === 'title') { const a = now * .00016; const w = innerWidth > 800 ? 1.35 : 0; cam.position.set(v.x + Math.sin(a) * 5, v.y + 1.9, v.z + Math.cos(a) * 5); cam.up.set(0, 1, 0); cam.lookAt(v.x - Math.cos(a) * w, v.y + .7, v.z + Math.sin(a) * w); cam.fov = 45; }
   else {
-    const y = CA.yaw + wrap(camS.yaw - CA.yaw) * al + (camS.back ? Math.PI : 0) + lerp(CA.oy, camS.oy, al), op = lerp(CA.op, camS.op, al), look = smooth(Math.hypot(wrap(lerp(CA.oy, camS.oy, al)), op) * 2.5), ky = lerp(CA.ky, camS.ky, al), sx = Math.sin(y), cz = Math.cos(y);
-    far += ((k.glide ? 1 : 0) - far) * Math.min(1, dt * 3); const cd = P.camDist * (1 + far * .55), ch = P.camHeight - far * .15;
-    let cx = v.x - sx * cd, cy = ky + ch, czz = v.z - cz * cd; if (steep) { const q = 2.6 * smooth(v.wall); cx -= k.wv.nx * q; czz -= k.wv.nz * q; } cy = Math.max(cy, ground(cx, czz).h + .8, k.out ? roadY(k.s) * (k.out === 'pit' ? 1 : 0) + 1.2 : -99);
-    let ax = v.x + sx * 2.2, ay = lerp(ky, v.y, .45) + (k.down ? .8 : 1) + far * .55, az = v.z + cz * 2.2;
-    if (look > 0) { const ty = v.y + .95 + far * 1.3, el = clamp(Math.atan2(ch - .95, cd) + op, -.5, 1.45), R = Math.hypot(cd, ch - .95), qx = v.x - sx * R * Math.cos(el), qz = v.z - cz * R * Math.cos(el), qy = Math.max(ty + R * Math.sin(el), ground(qx, qz).h + .3); cx = lerp(cx, qx, look); cy = lerp(cy, qy, look); czz = lerp(czz, qz, look); ax = lerp(ax, v.x, look); ay = lerp(ay, ty, look); az = lerp(az, v.z, look); }
-    const fell = k.out === 'pit' ? smooth(k.outT / 30) : 0; if (fell) { ax = lerp(ax, v.x, fell); ay = lerp(ay, v.y + 1.1, fell); az = lerp(az, v.z, fell); }      // watch them go
-    cam.position.set(cx, cy, czz); cam.lookAt(ax, ay, az);
-    cam.fov = lerp(CA.fov, camS.fov, al) * (cam.aspect < 1 ? 1.25 : 1) * (1 - fell * .3 * smooth(k.outT / 80));
+    aimCam(v, steep, CA, al, dt);
   }
   if (mode !== 'title' && mode !== 'show') shakeCam();
-  cam.updateProjectionMatrix();
+  cam.updateProjectionMatrix(); p1Tag(); if (splitOn()) { SPLIT.shot.p.copy(cam.position); SPLIT.shot.q.copy(cam.quaternion); SPLIT.shot.fov = cam.fov; }
   drawBottles(now * .001);
   crowd.forEach((o, i) => { o.position.y = Math.max(0, Math.sin(now * .0085 + i * 1.7)) * (.1 + i % 3 * .07); });
   sun.target.position.set(v.x, v.y, v.z); sun.position.set(v.x, v.y, v.z).add(sunDir);
   { const a = v.yaw, sx = Math.sin(a), cz = Math.cos(a); beam.position.set(v.x + sx * 3, v.y + 7, v.z + cz * 3); beam.target.position.set(v.x + sx * 13, v.y, v.z + cz * 13); }
-  netDraw(performance.now(), dt); drawRacers(al, now, dt); drawWeather(now, dt); present(dt);
+  netDraw(performance.now(), dt); drawRacers(al, now, dt); if (splitOn()) for (const r of mates()) r.aim(al, dt); drawWeather(now, dt); const vs = views(); present(dt, vs, now * .001); drawViews(vs);
   if (innerWidth <= 620 && (mode === 'title' || mode === 'pause')) { const e = document.querySelector(`#${mode} .see`), g = renderer.domElement, w = g.width, h = w * e.height / e.width; e.getContext('2d').drawImage(g, 0, (g.height - h) * (mode === 'title' ? .27 : .5), w, h, 0, 0, e.width, e.height); }      // the menu covers the view on an upright phone, so show the rider in it
 }

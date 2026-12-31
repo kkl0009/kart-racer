@@ -31,6 +31,8 @@ After changing any file, raise `VERSION` in `index.html` (and the `?v=` number o
 | `racers` | the computer drivers: who they are and how they think |
 | `race` | free roam, races, laps, the finish recap, results and statistics |
 | `host` | who is in charge of a room, the settings they share, and CPU riders in online races |
+| `split` | split screen: extra players, their views, dials and menu |
+| `map` | the map in the corner |
 | `hud` | the painted clock, lap count and place |
 | `menu` | moving round the menus with a controller |
 | `kicks` | kicking a racer off, the fall, and getting back on |

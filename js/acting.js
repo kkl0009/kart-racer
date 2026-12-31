@@ -100,7 +100,7 @@ const CAGED = {
   for (const c of all) { let was = {}; c.keys = [[0, {}], ...c.keys.map(([u, q]) => { const n = { ...q }; for (const s of ['h', 'f']) if (s in n) { const v = n[s]; n[s + 'L'] ??= v; n[s + 'R'] ??= v && [-v[0], v[1], v[2]]; delete n[s]; } was = { ...was, ...n }; return [u, was]; }), [1, {}]]; c.parts = [...new Set([...Object.keys(was), ...(c.wave || []).map(w => w[0])])]; } }
 
 /* ---- who to be rude to. Today that is anyone else in your room. When there are more racers, add them to this list. ---- */
-const RIVALS = [() => [...net.ghosts.values()].filter(g => g.buf.length && g.root.visible).map(g => g.root.position), () => racers.length ? [me, ...racers.map(r => r.k)].filter(q => q !== k && !q.out) : []];
+const RIVALS = [() => everyone().filter(q => q !== k && !q.out && !q.gone)];
 function nearestRival(range = 40) { let best = null, d = range; for (const f of RIVALS) for (const p of f()) { const q = Math.hypot(p.x - k.x, p.z - k.z, (p.y - k.y) * 2); if (q < d) { d = q; best = p; } } return best; }
 const aimAt = p => p ? Math.round(wrap(Math.atan2(p.x - k.x, p.z - k.z) - k.yaw) / DEG) : null;      // + is to the left
 /* Somebody near: turn to them, arm out at them. Nobody near: held up high for all to see. */

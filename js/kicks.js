@@ -22,7 +22,7 @@ const steady = q => !q.gone && !q.down && !q.out && !q.glide && !q.pipe && !(q.s
 /* where someone is, seen from whoever is k: metres to the left and ahead */
 function beside(q) { const dx = q.x - k.x, dz = q.z - k.z, s = Math.sin(k.yaw), c = Math.cos(k.yaw); return { left: dx * c - dz * s, ahead: dx * s + dz * c, up: q.y - k.y }; }
 function kickable(slack = 1) {                              // the nearest racer a boot could reach
-  let best = null, d = 9; for (const q of everyone()) { if (q === k || !steady(q) || k === me && q.peer) continue; const b = beside(q); if (Math.abs(b.up) > 1.1 || Math.abs(b.left) > KICK.side * slack || Math.abs(b.left) < .35 || Math.abs(b.ahead) > KICK.along * slack) continue; const n = Math.hypot(b.left, b.ahead); if (n < d) { d = n; best = { q, ...b }; } } return best;
+  let best = null, d = 9; for (const q of everyone()) { if (q === k || !steady(q)) continue; const b = beside(q); if (Math.abs(b.up) > 1.1 || Math.abs(b.left) > KICK.side * slack || Math.abs(b.left) < .35 || Math.abs(b.ahead) > KICK.along * slack) continue; const n = Math.hypot(b.left, b.ahead); if (n < d) { d = n; best = { q, ...b }; } } return best;
 }
 const canKick = () => !(k.kickWait > 0) && !k.down && !k.out && !k.spin && !k.trick && !k.glide && !k.pipe && !k.wob && (k.grounded || k.air < 16);
 function kick(want) {
@@ -46,19 +46,19 @@ function knockOff(q, by) {
   const hx = m.x - nx * .4, hz = m.z - nz * .4, cs = Math.sin(q.dir) * q.speed * .4, cc = Math.cos(q.dir) * q.speed * .4;
   burst(hx, m.y + .3, hz, 0xffffff, 2.6, 9, cs, 0, cc); burst(hx, m.y + .3, hz, 0xffb43a, 1.7, 16, cs, 0, cc); for (let i = 0; i < 16; i++) spark(hx, m.y + .25, hz, nx * 9 + cs, nz * 9 + cc, i % 3 ? 0xffd21f : 0xffffff, 1.05, 1.2); for (let i = 0; i < 5; i++) puff(hx + (Math.random() - .5) * .6, m.y + .2, hz + (Math.random() - .5) * .6, 0xe0dacd, 1.1);
   heard(q, (v, pan) => { hitShot('smack' + (Math.random() * 3 | 0), 1.25 * v, .94 + Math.random() * .12, 0, pan); shotLoud('knock', .4 * v, .6); const w = voiceOf(q); grunt(w.body, 1.35 * v, w.pitch, .045, pan); });
-  const was = quiet; quiet = false; if (q === me) { rumble(480, 1, 1); note('Kicked off by ' + nameOf(by), '#ffb59a'); jolt(1, -nx, -nz); } else if (by === me) { rumble(260, 1, .7); note('Kicked off ' + nameOf(q), '#d6ff2b'); jolt(.7, nx, nz); } quiet = was;
+  const was = quiet; quiet = false; mine1(q, () => { rumble(480, 1, 1); note('Kicked off by ' + nameOf(by), '#ffb59a'); if (q === me) jolt(1, -nx, -nz); }); mine1(by, () => { rumble(260, 1, .7); note('Kicked off ' + nameOf(q), '#d6ff2b'); if (by === me) jolt(.7, nx, nz); }); quiet = was;
 }
 /* ---- weight: a beat of stillness, then slow motion that runs back up to speed, and a knock to the camera ---- */
 const HIT = { t: 9, hold: 0, len: 0, amp: 0, x: 0, z: 0 };
 function jolt(power, x, z) { Object.assign(HIT, { t: 0, hold: .055 + .035 * power, len: .2 + .16 * power, amp: calm ? 0 : power, x, z }); }
-function hitPace(dt) { if (HIT.t > HIT.hold + HIT.len) return 1; HIT.t += dt; if (inHeat()) return 1; const u = (HIT.t - HIT.hold) / HIT.len; return u <= 0 ? .03 : u >= 1 ? 1 : lerp(.3, 1, u * u); }      // how fast time runs right now. dt in seconds
+function hitPace(dt) { if (HIT.t > HIT.hold + HIT.len) return 1; HIT.t += dt; if (inHeat() || net.ghosts.size || splitOn()) return 1; const u = (HIT.t - HIT.hold) / HIT.len; return u <= 0 ? .03 : u >= 1 ? 1 : lerp(.3, 1, u * u); }      // how fast time runs right now. dt in seconds
 function shakeCam() {
   const u = HIT.t / .5; if (!HIT.amp || u >= 1) return; const a = HIT.amp * (1 - u) ** 2, w = HIT.t * 60; cam.position.x += HIT.x * a * .2 * Math.cos(w * .55) + Math.sin(w * 1.9) * a * .05; cam.position.z += HIT.z * a * .2 * Math.cos(w * .55) + Math.sin(w * 2.3 + 1) * a * .05; cam.position.y += Math.sin(w * 1.7 + 2) * a * .085;
   cam.rotateZ(Math.sin(w * .8 + .6) * a * .035); cam.fov *= 1 - .085 * a;
 }
 /* ---- who hears what, and whose voice it is ---- */
 const shotLoud = (id, vol, rate) => { if (!quiet && ac?.state === 'running') shot(id, vol, rate); };
-function heard(q, f) { const dx = q.x - me.x, dz = q.z - me.z, d = Math.hypot(dx, dz); if (d > 55) return; const was = quiet, a = Math.atan2(dx, dz) - camS.yaw; quiet = false; f((1 - d / 55) ** 1.5, d < 1 ? 0 : -Math.sin(a) * .6); quiet = was; }
+function heard(q, f) { if (RACE.phase === 'photo') return; const o = nearestSeat(q), dx = q.x - o.x, dz = q.z - o.z, d = Math.hypot(dx, dz); if (d > 55) return; const was = quiet, a = Math.atan2(dx, dz) - camS.yaw; quiet = false; f((1 - d / 55) ** 1.5, d < 1 || splitOn() ? 0 : -Math.sin(a) * .6); quiet = was; }
 function voiceOf(q) { if (q.peer) return { body: q.body, pitch: 1 }; const r = racers.find(r => r.k === q); return r ? { body: r.c.body, pitch: r.c.voice || 1 } : { body: outfit.body, pitch: 1 }; }
 const vidOfMe = () => k === me ? vid : meVid; let meVid = vid;      // while a racer is being driven, vid is theirs
 const TWO = { bike: 1, pit: 1 };

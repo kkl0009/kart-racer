@@ -8,8 +8,10 @@
    the usual physics. About 20 times a second it sends where they are
    (botNews), and everyone else shows them with a Stand: a stand-in that
    can be seen, heard, bumped into and kicked like the real thing.
-   Kicks cross over as events: a guest's boot is reported to the host,
-   and a CPU's boot is reported to the guest it lands on.
+   Players sharing the host's screen travel the same way, in free roam too.
+   Everyone in the same race, or roaming together, can touch: each page
+   keeps a stand-in for every friend (rivals), pushes only its own riders
+   away from it, and reports a kick to whoever it landed on.
    What arrives was written by another page, so it is all checked.
    ================================================================ */
 /* ---- the rules of the room ---- */
@@ -34,48 +36,66 @@ function dropRules() { const o = ownRules; ownRules = null; if (o) useRules(o); 
 let stocked = false;
 function stock(on) { if (on === stocked) return; stocked = on; if (on) { $('tune').hidden = true; Object.assign(P, DEF); for (const id in SURF) for (const [q] of SURF_TUNE) SURF[id][q] = SURF_DEF[id][q]; } else { loadParams(); const s = load('skidloop.surf', {}); for (const id in s) if (SURF[id]) for (const [q] of SURF_TUNE) if (Number.isFinite(s[id]?.[q])) SURF[id][q] = s[id][q]; drawTune(); } }
 /* ---- the grid: half the CPU riders ahead of the people, half behind ---- */
+const heatId = () => inHeat() ? RACE.id : '';                // who you can touch: people with the same one
 const seatOf = (i, people) => { const front = RACE.cpus >> 1; return i < front ? i : i + people; };
 /* ---- the host's news ---- */
 const pack = d => [d.x, d.y, d.z, d.yaw, d.ang, d.t, d.sd, d.tip, d.up || 0].map(r3); let boots = [], bootN = 0;
 function botNews() {                                        // called each time the host sends
-  if (!boss() || !inHeat()) return null; const now = performance.now(); boots = boots.filter(q => now - q.at < 2500);
-  return { id: RACE.id, c: RACE.cpus, o: RACE.grid, t: Math.round(RACE.stamp || now), x: boots.map(q => q.n), n: racers.map(r => { const c = r.cur; return [c.k, c.d, c.tr, NUMS.map(n => r3(c[n])), Math.round(r.prog * 10) / 10, r.run.fin === null ? 0 : r3(r.run.fin), r3(bestOf(r.run) || 0), r.run.fin === null ? 0 : STATS.map(q => Math.round(r.k.stat[q] || 0)), c.down ? pack(c.down) : 0]; }) };
+  if (!boss() || !inHeat() && !racers.length) return null; const now = performance.now(); boots = boots.filter(q => now - q.at < 2500);
+  return { id: heatId(), c: inHeat() ? RACE.cpus : 0, o: RACE.grid, m: mateCast().map(c => [c.seat, c.name, ...Object.values(c.set)]), t: Math.round(RACE.stamp || now), x: boots.map(q => q.n), n: racers.map(r => { const c = r.cur, u = r.run; return c ? [c.k, c.d, c.tr, NUMS.map(n => r3(c[n])), Math.round(r.prog * 10) / 10, u && u.fin !== null ? r3(u.fin) : 0, r3(u && bestOf(u) || 0), u && u.fin !== null ? STATS.map(q => Math.round(r.k.stat?.[q] || 0)) : 0, c.down ? pack(c.down) : 0] : 0; }) };
 }
 const fine = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
 let news = null;
 function hearBots(b) {
-  if (boss() || !b || typeof b !== 'object' || typeof b.id !== 'string' || !Number.isInteger(b.c) || b.c < 0 || b.c > CREW.length || !Array.isArray(b.o) || b.o.length > ROOM_MAX || !Array.isArray(b.n) || !Number.isFinite(b.t)) return; news = b; b.at = performance.now(); if (!inHeat() || b.id !== RACE.id) return;
+  if (boss() || !b || typeof b !== 'object' || typeof b.id !== 'string' || !Number.isInteger(b.c) || b.c < 0 || b.c > CREW.length || !Array.isArray(b.o) || b.o.length > ROOM_MAX + 3 || !Array.isArray(b.m) || b.m.length > 3 || !Array.isArray(b.n) || !Number.isFinite(b.t)) return; news = b; b.at = performance.now(); b.mates = b.m.filter(q => Array.isArray(q) && [1, 2, 3].includes(q[0])).map(([i, name, v, body, main, accent, p1, p2]) => mateOf(cleanMate({ v, body, main, accent, p1, p2 }, i - 1), i, cleanName(name) || 'P' + (i + 1))); if (b.id !== heatId()) return;
   racers.forEach((r, i) => { const q = b.n[i]; if (!(r instanceof Stand) || !Array.isArray(q) || q.length !== 9 || !fine(q[3], NUMS.length) || !q.slice(4, 7).every(Number.isFinite)) return; const was = r.g.buf.at(-1);
-    r.g.take({ t: b.t, k: q[0], d: q[1], r: q[2], n: q[3], w: q[8] }); const s = r.g.buf.at(-1); if (!s || s === was) return; s.prog = q[4]; if (onTape(q[4])) r.run.tape.push({ t: s.t * .06, s });
-    if (q[5] > 0) { r.run.fin = q[5]; r.run.splits = [q[6] || q[5]]; if (fine(q[7], STATS.length)) r.k.stat = Object.fromEntries(STATS.map((n, j) => [n, q[7][j]])); } });
-  if (Array.isArray(b.x)) for (const e of b.x.slice(0, 20)) { if (!Array.isArray(e) || !Number.isInteger(e[0]) || e[0] <= RACE.heard) continue; RACE.heard = e[0]; const r = racers[e[2]]; if (e[1] === myId() && r && RACE.phase === 'run' && steady(me)) knockOff(me, r.k); }
+    r.g.take({ t: b.t, k: q[0], d: q[1], r: q[2], n: q[3], w: q[8] }); const s = r.g.buf.at(-1); if (!s || s === was) return; s.prog = q[4]; if (r.run && onTape(q[4])) r.run.tape.push({ t: s.t * .06, s });
+    if (r.run && q[5] > 0) { r.run.fin = q[5]; r.run.splits = [q[6] || q[5]]; if (fine(q[7], STATS.length)) r.k.stat = Object.fromEntries(STATS.map((n, j) => [n, q[7][j]])); } });
+  if (Array.isArray(b.x)) for (const e of b.x.slice(0, 20)) { if (!Array.isArray(e) || !Number.isInteger(e[0]) || e[0] <= net.heard) continue; net.heard = e[0]; const r = racers[e[2]]; if (e[1] === myId() && r) hurt(me, r.k); }
 }
 /* ---- a CPU rider as the guests see them ---- */
 class Stand extends Racer {
-  constructor(c) { super(c); this.k = { npc: true, far: true, boost: {}, speed: 0, x: 0, y: -50, z: 0, s: 0, l: 0, yaw: 0, dir: 0, kx: 0, kz: 0, suspV: 0, grounded: true, guard: 0, safe2: 0 }; this.prog = -20; this.sample = null; }
+  constructor(c) { super(c); this.k = { npc: true, far: true, boost: {}, speed: 0, x: 0, y: -50, z: 0, s: 0, l: 0, yaw: 0, dir: 0, kx: 0, kz: 0, suspV: 0, grounded: true, guard: 0, safe2: 0 }; this.prog = -20; this.sample = null; this.k.v = c.v; }
   line(i) { const [s, l] = gridSpot(i), p = place(s, l), t = at(s), yaw = Math.atan2(t.tx, t.tz); Object.assign(this, { prog: ahead(s), rev: 0 }); this.g.buf = []; this.g.offset = null; const v = Object.fromEntries(NUMS.map(n => [n, 0])); Object.assign(v, { x: p.x, y: p.y, z: p.z, yaw }); this.sample = { v, near: { ...v, k: 1, d: 0, tr: '' } }; this.settle(); }
+  arrive() {}
   settle() { const { v, near } = this.sample, q = this.k, g = locate(v.x, v.z); Object.assign(q, { x: v.x, y: v.y, z: v.z, yaw: v.yaw, dir: v.yaw, speed: v.speed, s: g.s, l: g.l, grounded: !!(near.k & 1), out: !!(near.k & 32) && !near.down, down: near.down || null, act: null, spin: 0 }); this.cur = near; }
-  step() { const q = this.k; if (q.safe2 > 0) q.safe2--; if (q.guard > 0) q.guard--; const s = this.g.sample(performance.now()); if (!s) return; this.sample = s; if (Number.isFinite(s.near.prog)) this.prog = s.near.prog; this.settle(); }
+  step() { const q = this.k; if (q.safe2 > 0) q.safe2--; if (q.guard > 0) q.guard--; this.g.trip = net.room?.lat || 0; const s = this.g.live(simNow()); if (!s) return; this.sample = s; if (Number.isFinite(s.near.prog)) this.prog = s.near.prog; this.settle(); }
   drive() {} fx() {}
-  draw(al, now, dt) { const s = this.g.sample(now) || this.sample; if (s) this.show(s.v, s.near, now, dt); }
+  draw(al, now, dt) { const s = this.g.live(now) || this.sample; if (s) this.show(s.v, s.near, now, dt); }
 }
-/* ---- people, as the host's CPU riders see them: somebody to steer round, and to kick ---- */
-const rivals = new Map(), people = () => boss() && inHeat() ? [...rivals.values()] : [];
+/* ---- friends, as something to steer round, bump into and kick ---- */
+const rivals = new Map(), people = () => [...rivals.values()], friendCars = () => people().filter(q => !q.gone).map(q => q.car);
+const together = g => g.buf.length > 0 && !!g.vehicle && (g.race?.id && g.race.ph !== undefined ? g.race.id : '') === heatId();
+const simNow = () => { const n = performance.now(); return Math.abs(n - t0) < 250 ? t0 - acc : n; };      // the moment this step stands for, so fast cars cannot skip past each other on a slow device
 function stepRivals() {
-  if (!boss() || !inHeat()) { rivals.clear(); return; } const now = performance.now();
-  for (const e of RACE.ents.values()) { const b = e.g.buf.at(-1); if (e.left || !b) { rivals.delete(e.peer); continue; } let q = rivals.get(e.peer); if (!q) rivals.set(e.peer, q = { far: true, peer: e.peer, boost: {}, safe2: 0, guard: 0, kx: 0, kz: 0, suspV: 0 });
-    const late = clamp(now - e.g.offset - b.t, 0, 250) * .06, sp = b.speed * .01; Object.assign(q, { v: e.g.vehicle, name: e.name, body: e.look?.body || 'm', yaw: b.yaw, dir: b.yaw, speed: b.speed, x: b.x + Math.sin(b.yaw) * sp * late, y: b.y, z: b.z + Math.cos(b.yaw) * sp * late, down: b.down || null, out: !!(b.k & 32) && !b.down, gone: e.fin !== null, grounded: !!(b.k & 1) }); const g = locate(q.x, q.z); q.s = g.s; q.l = g.l; if (q.safe2 > 0) q.safe2--; }
+  const now = simNow(); for (const p of rivals.keys()) if (!net.ghosts.has(p)) rivals.delete(p);
+  for (const g of net.ghosts.values()) {
+    const on = together(g); if (on) { g.apart = 0; g.setSolid(true); } else { g.apart ||= now; if (now - g.apart > 3000) g.setSolid(false); rivals.delete(g.peer); continue; }      // a moment's grace, so nobody's model is remade while a race starts
+    g.trip = (net.room?.lat || 0) + (g.lat || 0); const s = g.live(now); if (!s) continue; const { v, near } = s, e = RACE.ents.get(g.peer); let q = rivals.get(g.peer);
+    if (!q) { rivals.set(g.peer, q = { far: true, peer: g.peer, boost: {}, safe2: 0, guard: 0, kx: 0, kz: 0, suspV: 0 }); q.car = { k: q, v: g.vehicle, top: 80 }; } q.car.v = q.v = g.vehicle;
+    const l = locate(v.x, v.z); Object.assign(q, { name: g.name || 'Driver', body: g.look?.body || 'm', x: v.x, y: v.y, z: v.z, yaw: v.yaw, dir: v.yaw, speed: v.speed, s: l.s, l: l.l, down: near.down || null, out: !!(near.k & 32) && !near.down, gone: !!e && e.fin !== null && inHeat(), grounded: !!(near.k & 1) }); if (q.safe2 > 0) q.safe2--;
+  }
 }
-function tellKick(q, by) {                                  // a boot that has to be felt on another page
-  const i = racers.findIndex(r => r.k === (q.peer ? by : q)); if (i < 0) return; q.safe2 = KICK.safe + 170;
-  if (q.peer) boots.push({ at: performance.now(), n: [++bootN, q.peer, i] }); else { RACE.boot = [(RACE.boot?.[0] || 0) + 1, i]; netSend(performance.now(), true); }
+/* a boot that has to be felt on another page. h: [count, whose page, which rider there, -1 for the player themselves] */
+function tellKick(q, by) {
+  if (q.peer && by !== me) { const i = racers.findIndex(r => r.k === by); if (i < 0) return; boots.push({ at: performance.now(), n: [++bootN, q.peer, i] }); } else { const i = q.peer ? -1 : racers.findIndex(r => r.k === q); if (!q.peer && i < 0) return; net.boot = [(net.boot?.[0] || Math.random() * 1e6 | 0) + 1, q.peer || hostId(), i]; netSend(performance.now(), true); } q.safe2 = KICK.safe + 170;
 }
-function hearBoot(g, h) { if (!boss() || !inHeat() || g.race?.id !== RACE.id || !fine(h, 2) || h[0] === g.boot) return; g.boot = h[0]; const r = racers[h[1]], q = rivals.get(g.peer); if (r && q && steady(r.k)) knockOff(r.k, q); }
+/* a hard knock is over in a blink, and the other page may have missed it: say so, and they add it if they felt nothing. j: [count, page, rider or -1, push] */
+function tellBump(q, nx, nz, close, w) { const i = q.peer ? -1 : racers.findIndex(r => r.k === q); if (!net.room || !q.peer && (boss() || i < 0)) return; const f = clamp(close, 0, .35) * .36 * w; net.bump = [(net.bump?.[0] || Math.random() * 1e6 | 0) + 1, q.peer || hostId(), i, r3(nx * f), r3(nz * f)]; netSend(performance.now(), true); }
+function hearBump(g, j) {
+  if (!Array.isArray(j) || j.length !== 5 || ![0, 2, 3, 4].every(i => Number.isFinite(j[i]))) { g.bump ??= 0; return; } const now1 = g.bump !== undefined && j[0] !== g.bump; g.bump = j[0]; const by = rivals.get(g.peer); if (!now1 || j[1] !== myId() || !by || by.hitT > frame - 24) return; const q = j[2] < 0 ? me : boss() ? racers[j[2]]?.k : null; if (!q || q.down || q.out || q.gone || Math.hypot(q.x - by.x, q.z - by.z) > 9) return;
+  by.hitT = frame; q.kx += clamp(j[3], -.25, .25); q.kz += clamp(j[4], -.25, .25); q.suspV += .02; mine1(q, () => { sfx('hit', .7); rumble(180, .7, .4); });
+}
+const hurt = (q, by) => { if (steady(q) && !(inHeat() && RACE.phase !== 'run' && q === me) && mode !== 'title') knockOff(q, by); };
+function hearBoot(g, h) {
+  if (!Array.isArray(h) || h.length !== 3 || !Number.isInteger(h[0]) || !Number.isInteger(h[2])) { g.boot ??= 0; return; } const fresh1 = g.boot !== undefined && h[0] !== g.boot; g.boot = h[0]; if (!fresh1 || h[1] !== myId()) return; const by = rivals.get(g.peer); if (!by) return;
+  if (h[2] < 0) hurt(me, by); else if (boss() && racers[h[2]]) hurt(racers[h[2]].k, by);
+}
 /* how far along the people are, for keeping the field together */
-const peoplesPace = () => { if (!RACE.online) return myProg; const l = [myProg, ...[...RACE.ents.values()].filter(e => !e.left).map(e => e.prog)]; return l.reduce((a, b) => a + b, 0) / l.length; };
+const peoplesPace = () => { const l = [myProg, ...racers.filter(r => r.mate).map(r => r.prog), ...[...RACE.ents.values()].filter(e => !e.left).map(e => e.prog)]; return l.reduce((a, b) => a + b, 0) / l.length; };
 /* riders who will not make it: the host's race is over, or their page has gone quiet */
 function checkBots() { if (!(racers[0] instanceof Stand)) return; const g = net.ghosts.get(hostId()), dead = g?.race?.id !== RACE.id || performance.now() - (news?.at || 0) > 6000; for (const r of racers) r.left = dead && r.run.fin === null; }
-function callTime() { for (const r of racers) if (r.run.fin === null && !r.k.far) { r.run.est = true; r.run.fin = RACE.t + Math.max(1, RACE.laps * N - r.prog) / Math.max(.3, r.prog / RACE.t); r.k.stat.done = true; } }
+function callTime() { for (const r of racers) if (r.run && r.run.fin === null && !r.k.far) { r.run.est = true; r.run.fin = RACE.t + Math.max(1, RACE.laps * N - r.prog) / Math.max(.3, r.prog / RACE.t); r.k.stat.done = true; } }
 /* ---- the menus ---- */
 function drawRules() {
   const off = locked(), say = !boss() ? `${hostName()} is the host, and picks the road, hazards, weather and time of day for everyone.` : inHeat() ? 'These are locked until the race is over.' : net.room ? 'You are the host: these apply to everyone in your room.' : '';

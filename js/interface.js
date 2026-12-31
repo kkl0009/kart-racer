@@ -103,13 +103,19 @@ function drawDial(charge, chargeCol, chargeBack, boost, words, say) {
   if (say) e.setAttribute('aria-label', `${shown} miles an hour`);
 }
 let lastStick = 0, lastNames = '', dialN = 0;
-function drawHud() {
-  drawClock(); drawSpot();
-  if (touchOn) airButtons(!k.grounded && canTrick() && !!(k.launch || !k.hopping));
+/* the drift meter and whatever else shares its bar, for whoever is k */
+function chargeNow() {
   const t = tier(), st = k.stand, high = k.glide ? k.y - ground(k.x, k.z).h : 0, b = Math.max(k.boost.mini, k.boost.pad, k.boost.trick) * (k.boost.nitro > 0 ? 0 : 1), one = VH.tiers < 2;
   const fill = k.glide ? clamp(high / 15, 0, 1) : k.wheelie ? 1 - k.wheelie / P.wheelieT : st ? Math.min(1, st / 75) : t === VH.tiers ? 1 : t === 2 ? k.charge3 / P.tier3 : t === 1 ? k.charge2 / P.tier2 : k.charge / P.tier1, col = k.glide ? '#ff2e88' : k.wheelie ? '#d6ff2b' : t === 3 ? '#a43bff' : t === 2 ? '#a43bff' : t === 1 ? (one ? '#19d3e6' : '#ffc21a') : st ? '#19d3e6' : '#f4eee0';
+  return { t, st, high, b, one, fill, col, boost: b ? Math.min(1, b / k.boostMax) : 0 };
+}
+function drawHud() {
+  stepMap(); if (splitOn()) return;
+  drawClock(); drawSpot();
+  if (touchOn) airButtons(!k.grounded && canTrick() && !!(k.launch || !k.hopping));
+  const { t, st, high, b, one, fill, col } = chargeNow();
   drawDial(fill, col, one || t === 3 ? '' : t === 2 ? '#ff5a1f' : t === 1 ? '#19d3e6' : '', b ? Math.min(1, b / k.boostMax) : 0, k.glide ? `Height ${high.toFixed(1)} m` : k.boost.nitro > 0 ? 'Nitrous' : k.wheelie ? 'Wheelie' : st ? (st >= 75 ? 'Release brake now' : 'Hold it') : t === 3 ? 'Mega boost ready' : t === 2 ? 'Super boost ready' : t === 1 ? 'Boost ready' : k.drift ? 'Drifting' : '', ++dialN % 60 === 0);
-  { const t = mode === 'race' && racers.length && RACE.phase === 'run' && canKick() ? kickable() : null, e = $('kickhint'); if (touchOn) kickButton(!!t || k.act?.id[0] === 'K' && k.grounded); const say = t && !touchOn ? `${padObj ? btnNames('kick') : KN.kick}  Kick ${nameOf(t.q)}` : ''; if (e.textContent !== say) e.textContent = say; }
+  { const t = mode === 'race' && (RACE.phase === 'run' || RACE.phase === 'roam') && canKick() ? kickable() : null, e = $('kickhint'); if (touchOn) kickButton(!!t || k.act?.id[0] === 'K' && k.grounded); const say = t && !touchOn ? `${padObj ? btnNames('kick') : KN.kick}  Kick ${nameOf(t.q)}` : ''; if (e.textContent !== say) e.textContent = say; }
   $('fade').style.opacity = k.down && !k.out ? clamp((k.down.t - KICK.off + 14) / 12, 0, 1) : k.out ? clamp((k.outT - P.outT + 14) / 12, 0, 1) : clamp((k.guard - 38) / 12, 0, 1) * (k.oiled || k.spin ? 0 : 1);
   $('note').style.opacity = Math.min(1, noteT / 12);
   $('tstate').textContent = k.down ? 'Kicked off' : k.out ? ({ pit: 'Falling', water: 'Sinking', lava: 'Burning' })[k.out] : k.spin ? 'Spinning' : k.glide ? 'Gliding' : k.trick ? k.trick.name || ({ up: 'Front flip', down: 'Back flip', left: 'Roll left', right: 'Roll right' })[k.trick.dir] : k.drift ? (k.drift > 0 ? 'Drifting right' : 'Drifting left') : k.hopping ? 'Hop' : k.wheelie ? 'Wheelie' : k.grounded ? (k.exit ? 'Drift exit' : 'Driving') : 'Airborne';

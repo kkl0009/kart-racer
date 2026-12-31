@@ -20,12 +20,13 @@ const finalPass = pass({ t: null, b: null, size: new THREE.Vector2(), rush: 0, l
     c = mix(vec3(l), c, 1.2); c = mix(c, c * c * (3. - 2. * c), .26); c += mix(vec3(.018, .0, .045), vec3(.02, .012, -.02), smoothstep(.15, .75, l));      // contrast, violet shadows, warm highlights
     c *= 1. - dot(d, d) * .32; c *= 1. - low * .015 * (1. - cos(v.y * size.y * 6.2832)); c += bayer(v * size) * mix(1. / 255., 1. / 46., low); gl_FragColor = vec4(c, 1.); }`);
 let rush = 0;
-function present(dt) {
-  const a = innerWidth / innerHeight, k = res < 1 ? .86 : 1, full = innerHeight * res, h = Math.round(!retro ? full : Math.min(full, (a >= 1 ? LINES : Math.min(720, LINES / Math.max(a, .6))) * k)), w = Math.round(h * a);
+function present(dt, vs, t) {
+  const a = innerWidth / innerHeight, k = res < 1 ? .86 : 1, full = innerHeight * res, h = Math.round(!retro ? full : Math.min(full, (a >= 1 ? LINES * (vs ? 1.6 : 1) : Math.min(720, LINES / Math.max(a, .6))) * k)), w = Math.round(h * a);
   if (RT.w !== w || RT.h !== h || RT.low !== retro) { RT.low = retro; for (const q of ['main', 'b1', 'b2']) RT[q]?.dispose(); RT.main = target(w, h, { depthBuffer: true, samples: retro ? 0 : coarse ? 2 : 4 }); const q = Math.max(2, Math.round(h / 130)); RT.q = q; RT.b1 = target(Math.ceil(w / q), Math.ceil(h / q)); RT.b2 = target(Math.ceil(w / q), Math.ceil(h / q)); RT.w = w; RT.h = h; }
-  rush += ((mode === 'race' && (kart_boost()) ? 1 : 0) - rush) * Math.min(1, dt * 6);
+  rush += ((mode === 'race' && !vs && (kart_boost()) ? 1 : 0) - rush) * Math.min(1, dt * 6);
   const go = (m, to) => { sheetMesh.material = m; renderer.setRenderTarget(to); renderer.render(flatScene, flatCam); };
-  renderer.setRenderTarget(RT.main); renderer.render(scene, cam);
+  if (vs) { const T = RT.main; T.scissorTest = true; for (const q of vs) { const [x, y, vw, vh] = q.at, X = Math.round(x * w), Y = Math.round((1 - y - vh) * h), A = Math.round(vw * w), B = Math.round(vh * h); viewSetup(q, A, B, t); T.viewport.set(X, Y, A, B); T.scissor.set(X, Y, A, B); renderer.setRenderTarget(T); renderer.render(scene, cam); } T.scissorTest = false; T.viewport.set(0, 0, w, h); T.scissor.set(0, 0, w, h); }
+  else { renderer.setRenderTarget(RT.main); renderer.render(scene, cam); }
   brightPass.uniforms.t.value = RT.main.texture; brightPass.uniforms.px.value.set(RT.q / 4 / w, RT.q / 4 / h); go(brightPass, RT.b1);
   blurPass.uniforms.t.value = RT.b1.texture; blurPass.uniforms.px.value.set(RT.q / w, 0); go(blurPass, RT.b2); blurPass.uniforms.t.value = RT.b2.texture; blurPass.uniforms.px.value.set(0, RT.q / h); go(blurPass, RT.b1);
   const u = finalPass.uniforms; u.t.value = RT.main.texture; u.b.value = RT.b1.texture; u.size.value.set(w, h); u.rush.value = calm ? 0 : rush; u.low.value = retro ? 1 : 0; go(finalPass, null);

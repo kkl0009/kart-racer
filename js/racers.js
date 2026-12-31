@@ -10,21 +10,21 @@
    stand-in (host.js).
    ================================================================ */
 const CREW = [      // skill = share of top speed, nerve = how much they fancy ramps, walls and big tricks, voice = how high they grunt
-  { name: 'Moxie', voice: 1.07, v: 'pit', skill: .985, nerve: .9, body: 'f', suit: ['#ff4f9a', '#262b2e'], paint: ['#8ac926', '#262b2e'] },
-  { name: 'Brick', voice: 0.9, v: 'quad', skill: .975, nerve: .55, body: 'm', suit: ['#262b2e', '#f7b801'], paint: ['#d62839', '#262b2e'] },
-  { name: 'Juno', voice: 0.98, v: 'bike', skill: .99, nerve: .75, body: 'f', suit: ['#1f6fff', '#f4f1e8'], paint: ['#1f6fff', '#f7b801'] },
-  { name: 'Dizzy', voice: 1.06, v: 'trike', skill: .97, nerve: 1, body: 'm', suit: ['#8ac926', '#6a3df0'], paint: ['#6a3df0', '#8ac926'] },
+  { name: 'Moxie', voice: 1.07, v: 'pit', skill: .98, nerve: .9, body: 'f', suit: ['#ff4f9a', '#262b2e'], paint: ['#8ac926', '#262b2e'] },
+  { name: 'Brick', voice: 0.9, v: 'quad', skill: .982, nerve: .55, body: 'm', suit: ['#262b2e', '#f7b801'], paint: ['#d62839', '#262b2e'] },
+  { name: 'Juno', voice: 0.98, v: 'bike', skill: .98, nerve: .75, body: 'f', suit: ['#1f6fff', '#f4f1e8'], paint: ['#1f6fff', '#f7b801'] },
+  { name: 'Dizzy', voice: 1.06, v: 'trike', skill: .98, nerve: 1, body: 'm', suit: ['#8ac926', '#6a3df0'], paint: ['#6a3df0', '#8ac926'] },
   { name: 'Tank', voice: 0.85, v: 'buggy', skill: .985, nerve: .5, body: 'm', suit: ['#f4f1e8', '#d62839'], paint: ['#ff6a1f', '#262b2e'] },
-  { name: 'Pixel', voice: 1.03, v: 'kart', skill: .98, nerve: .65, body: 'f', suit: ['#14a3a8', '#f4f1e8'], paint: ['#14a3a8', '#ff4f9a'] },
-  { name: 'Fuse', voice: .96, v: 'bike', skill: .975, nerve: .85, body: 'm', suit: ['#ff6a1f', '#262b2e'], paint: ['#262b2e', '#ff6a1f'] },
+  { name: 'Pixel', voice: 1.03, v: 'kart', skill: .985, nerve: .65, body: 'f', suit: ['#14a3a8', '#f4f1e8'], paint: ['#14a3a8', '#ff4f9a'] },
+  { name: 'Fuse', voice: .96, v: 'bike', skill: .977, nerve: .85, body: 'm', suit: ['#ff6a1f', '#262b2e'], paint: ['#262b2e', '#ff6a1f'] },
   { name: 'Duchess', voice: 1.02, v: 'quad', skill: .98, nerve: .6, body: 'f', suit: ['#6a3df0', '#f7b801'], paint: ['#6a3df0', '#f4f1e8'] },
-  { name: 'Skids', voice: .93, v: 'pit', skill: .97, nerve: 1, body: 'm', suit: ['#1c8a5a', '#f4f1e8'], paint: ['#f7b801', '#262b2e'] },
+  { name: 'Skids', voice: .93, v: 'pit', skill: .977, nerve: 1, body: 'm', suit: ['#1c8a5a', '#f4f1e8'], paint: ['#f7b801', '#262b2e'] },
   { name: 'Rook', voice: .88, v: 'kart', skill: .985, nerve: .45, body: 'm', suit: ['#262b2e', '#1f6fff'], paint: ['#262b2e', '#d62839'] },
-  { name: 'Nova', voice: 1.1, v: 'buggy', skill: .98, nerve: .7, body: 'f', suit: ['#f7b801', '#ff4f9a'], paint: ['#ff4f9a', '#f4f1e8'] },
+  { name: 'Nova', voice: 1.1, v: 'buggy', skill: .983, nerve: .7, body: 'f', suit: ['#f7b801', '#ff4f9a'], paint: ['#ff4f9a', '#f4f1e8'] },
 ];
 const GRID = 12;                                           // the most riders in a race, people and CPUs together
 let racers = [], cpus = load('skidloop.cpus', load('skidloop.field', coarse ? 4 : 8) - 1), myProg = 0, myWas = 0; if (!Number.isInteger(cpus) || cpus < 0 || cpus > CREW.length) cpus = 3;
-const cpuRoom = () => net.room && !net.api?.direct ? 0 : clamp(GRID - roomCount(), 0, CREW.length);      // how many CPU riders there is space for
+const cpuRoom = () => net.room && !net.api?.direct ? 0 : clamp(GRID - roomCount() - (typeof mateCast === 'function' ? mateCast().length : 0), 0, CREW.length);      // how many CPU riders there is space for
 const rnd = (a, b) => a + Math.random() * (b - a), ahead = d => ((d % N) + N * 1.5) % N - N / 2;      // ahead: a distance round the loop, as + in front or - behind
 const heading = s => { const q = at(s); return Math.atan2(q.tx, q.tz); }, bendOver = (s, a, b) => wrap(heading(s + b) - heading(s + a));      // + bends left
 const loopPipes = HALFPIPES;
@@ -83,7 +83,7 @@ class Racer {
     inp.stick = clamp(-need / can * (slick ? 1.5 : 1.15), -1, 1); if (Math.abs(inp.stick) < .06) inp.stick = 0;
     /* corners: hold a drift, open and close it with the stick, let go when the road straightens */
     if (k.drift || this.holding) {
-      this.holding++; inp.drift = true; const d = this.side; inp.driftHit = this.holding === 1;
+      this.holding++; inp.drift = true; const d = this.side = k.drift || this.side || 1; inp.driftHit = this.holding === 1;
       if (!k.drift) { inp.stick = d; if (this.holding > 34) this.holding = 0; }
       else {
         const x = -need * d / (P.driftTurn * (1 + k.kick)), mid = P.shareMid, q = x >= mid ? (x - mid) / (1 - mid) : (x - mid) / (mid - P.shareOut); inp.stick = clamp(q, -1, 1) * d;
@@ -131,13 +131,14 @@ class Racer {
         const t = at(k.s); this.stuck = Math.abs(k.speed) < 9 || Math.sin(k.dir) * t.tx + Math.cos(k.dir) * t.tz < -.15 || Math.abs(k.l) > HALF + 16 ? this.stuck + 1 : Math.max(0, this.stuck - 2);
         if (this.stuck > 150) { this.stuck = 0; this.holding = 0; const n = k.nos; resetKart(k.s, clearSpot(k.s)); k.nos = n; this.lane = k.l; }
       }
+      if (k.out) this.fell = true; else if (this.fell) { this.fell = false; this.falls = Math.abs(ahead(k.s - (this.fellAt ?? 1e6))) < 20 ? (this.falls || 1) + 1 : 1; this.fellAt = k.s; if (this.falls > 1) { this.falls = 0; const s = (k.s + 42) % N, n = k.nos; resetKart(s, clearSpot(s)); k.nos = n; this.lane = k.l; this.holding = 0; } }      // twice in the same hole: set down past it
       if (!Number.isFinite(k.x + k.y + k.z + k.speed + k.dir)) resetKart(this.was, 0);
       const d = ahead(k.s - this.was); this.prog += d; if (this.was > N * .8 && k.s < N * .2) { this.lap++; this.err = {}; this.wander = rnd(0, 9); } this.was = k.s; this.state(); this.fx();
     });
   }
   state() { this.drive(() => { this.prev = this.cur; this.cur = poseState(); this.prev ??= this.cur; }); }
   fx() {                                                    // a lighter version of what your own wheels throw up
-    if (Math.hypot(k.x - cam.position.x, k.z - cam.position.z) > 75) return; chargeFx(this.g.m); if (!k.grounded) return;
+    if (RACE.phase === 'photo' || viewDist(k.x, k.y, k.z) > 75) return; chargeFx(this.g.m); if (!k.grounded) return;
     const m = this.g.m, sy = Math.sin(k.yaw), cy = Math.cos(k.yaw), t = tier(), c = TIERS[t], R = ALL[surfFx()];
     for (const off of m.rear) { const x = k.x + sy * m.rearZ + cy * off, z = k.z + cy * m.rearZ - sy * off, sd = Math.sign(off) || 1;
       if (k.drift && k.charge > 90 && Math.random() < .35 + t * .15) spark(x, k.y + .08, z, Math.sin(k.dir) * k.speed * .3 + cy * sd * 3, Math.cos(k.dir) * k.speed * .3 - sy * sd * 3, c[Math.random() < .6 ? 0 : 1], .6 + t * .2, .9);
@@ -148,48 +149,55 @@ class Racer {
     const a = this.prev, c = this.cur; if (!c) return; const jump = Math.hypot(c.x - a.x, c.z - a.z) > 5, u = jump ? 1 : al, v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(c.yaw - a.yaw) * u : lerp(a[n], c[n], u); if (c.p < a.p || a.tr !== c.tr) v.p = c.p; c.al = u; this.show(v, c, now, dt);
   }
   show(v, c, now, dt) {
-    const g = this.g, far = Math.hypot(v.x - cam.position.x, v.z - cam.position.z); g.root.visible = far < (coarse ? 130 : 230); this.shade.visible = false; if (!g.root.visible) { seatRider(g.m); return; } g.show(v, c, now, dt);
+    const g = this.g, far = viewDist(v.x, v.y, v.z); g.root.visible = far < (coarse ? 130 : 230); this.shade.visible = false; if (!g.root.visible) { seatRider(g.m); return; } g.show(v, c, now, dt);
     const casts = !coarse && far < 26; if (casts !== this.casts) { this.casts = casts; g.m.root.traverse(o => { if (o.isMesh) o.castShadow = casts; }); }      // real shadows close up, a soft spot further away
     if (g.tag) g.tag.visible = far < 45 && !c.down; const q = ground(v.x, v.z), hi = v.y - q.h; if (far < 90 && !q.pit && !q.pipe && (!this.casts || hi > .15)) { this.shade.visible = true; this.shade.position.set(v.x, q.h + .06, v.z); this.shade.scale.setScalar(1.05 - Math.min(.4, hi * .08)); }
   }
 }
 /* ---- the field ---- */
 let pace = 0; const racing = () => RACE.on && RACE.cpus > 0;
-function fieldRacers() {                                    // make or remove racers so the right number are there
-  const want = racing() ? RACE.cpus : 0, Kind = boss() ? Racer : Stand; if (racers.length && want && racers[0].constructor !== Kind) racers.splice(0).forEach(r => r.dispose()); if (racers.length === want) return; racers.splice(want).forEach(r => r.dispose()); while (racers.length < want) racers.push(new Kind(CREW[racers.length]));
+const cast = () => [...mateCast(), ...(racing() ? CREW.slice(0, RACE.cpus) : [])], keyOf = c => c.key || c.name; let castKey = '';
+function fieldRacers() {                                    // make or remove riders until the right ones are there: extra players first, then CPUs
+  const far1 = !boss() || inHeat() && racers.some(r => r.k.far), want = cast(), key = far1 + want.map(keyOf).join(); if (key === castKey && racers.length === want.length) return; castKey = key; const old = racers; racers = want.map(c => {
+    const Kind = far1 && !(boss() && c.seat) ? Stand : c.seat ? Mate : Racer, i = old.findIndex(r => r && r.constructor === Kind && keyOf(r.c) === keyOf(c)); if (i < 0) return new Kind(c); const r = old[i]; old[i] = null; return r; }); for (const r of old) r?.dispose();
 }
 /* rows of three, each lane a little behind the one beside it. You are always in the middle lane, about half way back */
 const gridSpot = n => { const row = n / 3 | 0, col = n % 3; return [N - 5 - row * 8.6 - (col === 1 ? 0 : col === 0 ? 2.2 : 4.4), (col - 1) * 6.2]; };
-function gridAll(people, mine) {                            // people = how many of you there are, mine = where you come among them
-  const [s, l] = gridSpot((RACE.cpus >> 1) + mine); resetKart(s, l); fieldRacers(); racers.forEach((r, i) => r.line(seatOf(i, people), racers.length)); myWas = k.s; myProg = ahead(k.s);
+function gridAll() {                                        // RACE.grid lists the people in order: page ids, and m1 to m3 for extra players on the host's screen
+  const front = RACE.cpus >> 1, seat = n => gridSpot(front + Math.max(0, RACE.grid.indexOf(n))); { const [s, l] = seat(myId()); resetKart(s, l); } fieldRacers(); let cpu = 0;
+  racers.forEach((r, i) => r.line(r.c.seat ? front + Math.max(0, RACE.grid.indexOf('m' + r.c.seat)) : seatOf(cpu++, RACE.grid.length), racers.length)); myWas = k.s; myProg = ahead(k.s);
 }
 function stepRacers() {
-  if (racers.length !== (racing() ? RACE.cpus : 0)) fieldRacers();
-  myProg += ahead(k.s - myWas); myWas = k.s; RACE.stamp = performance.now(); if (!racers.length) return;
-  const waiting = mode === 'count'; stepRivals(); pace = peoplesPace(); for (const r of racers) r.step(waiting); if (!waiting) jostle();
+  fieldRacers(); for (const r of racers) if (!r.cur && !r.sample) r.arrive?.();
+  myProg += ahead(k.s - myWas); myWas = k.s; RACE.stamp = t0 - acc; stepRivals(); pace = peoplesPace();
+  const waiting = mode === 'count'; for (const r of racers) r.step(waiting); if (!waiting) jostle();
 }
-function goRacers() { for (const r of racers) if (!r.k.far) r.drive(() => { k.revving = 0; if (r.rev) boost('pad', r.rev); else { k.spin = 40; k.burn = 60; } }); }      // one now and then smokes the start
+function goRacers() { for (const r of racers) if (r.mate) r.go(); else if (!r.k.far) r.drive(() => { k.revving = 0; if (r.rev) boost('pad', r.rev); else { k.spin = 40; k.burn = 60; } }); }      // one now and then smokes the start
 let knocked = 0;
-function jostle() {                                         // nobody drives through anybody: they lean each other aside
+const massOf = q => VEHICLES[q === me ? vid : q.v || racers.find(r => r.k === q)?.v]?.mass || 1;
+function jostle() {                                         // nobody drives through anybody: the heavier one gives less ground. People on other pages are moved by their own page, which sees the same knock
   const all = everyone(); if (knocked) knocked--;
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-    const a = all[i], b = all[j]; if (a.far && b.far || a === me && b.peer) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d > 1.5 || d < .01 || Math.abs(a.y - b.y) > 1.1 || a.out || b.out || a.down || b.down || a.gone || b.gone || a.pipe || b.pipe || a.guard > 20 || b.guard > 20) continue;
-    const q = (1.5 - d) * .055 / d; a.kx -= dx * q; a.kz -= dz * q; b.kx += dx * q; b.kz += dz * q;
-    if (a === me && !knocked) { knocked = 40; sfx('hit', .35); rumble(110, .3, .4); for (let n = 0; n < 5; n++) spark((a.x + b.x) / 2, a.y + .5, (a.z + b.z) / 2, Math.sin(a.dir) * a.speed * .4, Math.cos(a.dir) * a.speed * .4, 0xffe2a8, .8); }
+    const a = all[i], b = all[j]; if (a.far && b.far) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), R = 1.62; if (d > R || Math.abs(a.y - b.y) > 1.1 || a.out || b.out || a.down || b.down || a.gone || b.gone || a.pipe || b.pipe || a.guard > 20 || b.guard > 20) continue;
+    const nx = d > .01 ? dx / d : 1, nz = d > .01 ? dz / d : 0, ma = massOf(a), mb = massOf(b), wa = 2 * mb / (ma + mb), wb = 2 - wa, va = a.speed * .01, vb = b.speed * .01, close = (Math.sin(a.dir) * va - Math.sin(b.dir) * vb) * nx + (Math.cos(a.dir) * va - Math.cos(b.dir) * vb) * nz, q = (R - d) * .06 + clamp(close, 0, .35) * .11;
+    a.kx -= nx * q * wa; a.kz -= nz * q * wa; b.kx += nx * q * wb; b.kz += nz * q * wb; const hard = clamp(close / .25, 0, 1); if (b.far) { if (a === me && hard > .3 && !(b.hitT > frame - 24)) tellBump(b, nx, nz, close, wb); b.hitT = frame; } if (a.far) a.hitT = frame; if (hard > .3) { a.suspV += .02 * hard * wa; b.suspV += .02 * hard * wb; }
+    if (!knocked) for (const m of [a, b]) mine1(m, () => { if (knocked) return; knocked = 24; sfx('hit', .3 + .5 * hard); rumble(90 + 120 * hard, .3 + .5 * hard, .4); for (let n = 0; n < 5 + 7 * hard; n++) spark((a.x + b.x) / 2, a.y + .5, (a.z + b.z) / 2, Math.sin(a.dir) * a.speed * .4, Math.cos(a.dir) * a.speed * .4, 0xffe2a8, .8); });
   }
 }
-function drawRacers(al, now, dt) { if (mode === 'show') return; const on = mode !== 'title'; for (const r of racers) if (on) r.draw(al, now, dt); else r.g.root.visible = r.shade.visible = false; }
+/* run f as whoever is behind the handlebars, if it is somebody at this screen */
+function mine1(q, f) { if (q === me) f(); else racers.find(r => r.mate && r.k === q)?.drive(f); }
+function drawRacers(al, now, dt) { if (mode === 'show') return; const on = mode !== 'title' && RACE.phase !== 'photo'; for (const r of racers) if (on) r.draw(al, now, dt); else { r.g.root.visible = r.shade.visible = false; seatRider(r.g.m); } }
 /* the two nearest are heard */
 const voices = [];
 function racerSound() {
-  const run = mode === 'race' || mode === 'count', near = run ? racers.map(r => [r, Math.hypot(r.k.x - cam.position.x, r.k.y - cam.position.y, r.k.z - cam.position.z)]).filter(q => q[1] < 60).sort((a, b) => a[1] - b[1]).slice(0, 2) : [];
-  for (let i = 0; i < 2; i++) {
+  const run = mode === 'race' || mode === 'count', n = 2 + mates().length, near = run && RACE.phase !== 'photo' ? [...racers, ...friendCars()].map(r => [r, r.mate ? 5 : viewDist(r.k.x, r.k.y, r.k.z)]).filter(q => q[1] < 60).sort((a, b) => a[1] - b[1]).slice(0, n) : [];
+  for (let i = 0; i < Math.max(n, voices.length); i++) {
     let o = voices[i]; if (!o) { const g = ac.createGain(), p = ac.createStereoPanner?.() || ac.createGain(); g.gain.value = 0; g.connect(p); p.connect(fx); o = voices[i] = { g, p, r: null, s: null }; }
     const keep = near.find(q => q[0] === o.r), pick = keep || near.find(q => !voices.some(w => w.r === q[0]));
     if (!pick) { aim(o.g.gain, 0, .08); if (!near.length) o.r = null; continue; }
     const [r, d] = pick; if (o.r !== r) { o.r = r; o.s?.s.stop(); o.s?.g.disconnect(); o.s = loopOf(r.v + '2', o.g); o.s.g.gain.value = 1; }
     const E = ENGINE[r.v], sp = Math.abs(r.k.speed) / r.top, gear = E.gears.find(q => sp < q) || E.gears.at(-1), rpm = r.k.revving ? E.red * .8 : Math.max(E.idle, E.red * .92 * sp / gear), a = Math.atan2(r.k.x - cam.position.x, r.k.z - cam.position.z) - camS.yaw;
-    aim(o.s.s.playbackRate, clamp(rpm / BANK[r.v + '2'][2], .45, 2.1), .05); aim(o.g.gain, r.k.out ? 0 : E.vol * .85 * (1 - d / 60) ** 2, .06); if (o.p.pan) aim(o.p.pan, clamp(-Math.sin(a), -1, 1) * .7, .06);
+    aim(o.s.s.playbackRate, clamp(rpm / BANK[r.v + '2'][2], .45, 2.1), .05); aim(o.g.gain, r.k.out ? 0 : E.vol * .85 * (1 - d / 60) ** 2, .06); if (o.p.pan) aim(o.p.pan, splitOn() ? 0 : clamp(-Math.sin(a), -1, 1) * .7, .06);
   }
 }
 /* ---- the menu ---- */

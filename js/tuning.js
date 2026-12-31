@@ -110,26 +110,28 @@ const TUNING = {
 /* Vehicles: each starts from the table above and changes only what differs.
    tiers = drift boost levels, hide = sliders that do nothing for it. */
 const VEHICLES = {
-  kart: { name: 'Kart', about: 'Slides wide. Three drift boosts.', tiers: 3, set: {}, hide: ['wheelie', 'wheelieT', 'wheelieTurn', 'leanShift'] },
-  bike: { name: 'Bike', about: 'Turns in tight. One drift boost, plus wheelies.', tiers: 1, wheelies: true, hide: ['tier2', 'miniT2', 'tier3', 'miniT3'], set: {
+  kart: { name: 'Kart', about: 'Drift king. Charges soonest, and its three boosts hit hardest.', tiers: 3, mass: 1, set: {
+    topSpeed: 84.5, accel: 1.2, steer: 1.4, miniMul: 1.3, tier1: 220, tier2: 240, tier3: 270, loose: .55, looseGrip: 1.3, offroad: .68,      // the drift specialist: charges soonest, and its boosts pull hardest
+  }, hide: ['wheelie', 'wheelieT', 'wheelieTurn', 'leanShift'] },
+  bike: { name: 'Bike', about: 'Turns in tight. One drift boost, plus wheelies.', tiers: 1, mass: .8, wheelies: true, hide: ['tier2', 'miniT2', 'tier3', 'miniT3'], set: {
     topSpeed: 82, accel: .85, offroad: .51, steer: 1.35, steerResp: .9, turnLoss2: .006, gripMat: .08,
     driftTurn: .94, driftKick: 0, slide: 0, slideIn: 5, slideOut: 5, miniT: 37, leanShift: 1,
   } },
-  quad: { name: 'Quad', about: 'Loose and tough. Powerslides and wheelies.', tiers: 3, noHop: true, wheelies: true, hide: ['leanShift', 'hopTurn', 'hop'], set: {
-    wheelie: .1, wheelieT: 130, wheelieTurn: .4,          // shorter and slower than the bike's, but it still steers
-    topSpeed: 79, accel: 1.25, brake: 1.7, offroad: .74, steer: 1.6, steerFast: .54, steerResp: .45, turnLoss2: .012, gripRoad: .24, gripMat: .17,
+  quad: { name: 'Quad', about: 'Loose and tough. Powerslides and wheelies.', tiers: 3, mass: 1.15, noHop: true, wheelies: true, hide: ['leanShift', 'hopTurn', 'hop'], set: {
+    miniMul: 1.23, wheelie: .1, wheelieT: 130, wheelieTurn: .4,          // shorter and slower than the bike's, but it still steers
+    topSpeed: 80, accel: 1.25, brake: 1.7, offroad: .74, steer: 1.6, steerFast: .54, steerResp: .45, turnLoss2: .012, gripRoad: .24, gripMat: .17,
     hop: 7, driftMin: .4, driftTurn: 1.16, shareMid: .62, shareOut: .12, driftKick: .3, slide: 36, slideIn: 1.9, slideOut: 1.1, miniT: 24, miniT2: 68, miniT3: 108, loose: .6, looseGrip: 1.7,
   } },
-  trike: { name: 'Three-wheeler', about: 'Twitchy and tippy. Best wheelies, easy slides.', tiers: 3, noHop: true, wheelies: true, hide: ['leanShift', 'hopTurn', 'hop'], set: {
-    wheelie: .14, wheelieT: 160, wheelieTurn: .3,
+  trike: { name: 'Three-wheeler', about: 'Twitchy and tippy. Best wheelies, easy slides.', tiers: 3, mass: 1.05, noHop: true, wheelies: true, hide: ['leanShift', 'hopTurn', 'hop'], set: {
+    miniMul: 1.22, trickMul: 1.33, wheelie: .14, wheelieT: 160, wheelieTurn: .3,
     topSpeed: 79, accel: 1.4, brake: 1.4, offroad: .78, steer: 1.8, steerFast: .5, steerResp: .6, turnLoss2: .016, gripRoad: .2, gripMat: .15,
     driftMin: .38, driftTurn: 1.24, shareMid: .56, shareOut: .05, driftKick: .5, slide: 40, slideIn: 2.5, slideOut: 1.2, miniT: 25, miniT2: 66, miniT3: 104, loose: .55, looseGrip: 1.6,
   } },
-  buggy: { name: 'Dune buggy', about: 'Heavy and fast. Slow to start, long slides, shrugs off dirt.', tiers: 3, noHop: true, hide: ['leanShift', 'hopTurn', 'hop', 'wheelie', 'wheelieT', 'wheelieTurn'], set: {
-    topSpeed: 82, accel: .62, brake: 1.25, offroad: .72, steer: 1.15, steerFast: .52, steerResp: .34, turnLoss2: .03, gripRoad: .24, gripMat: .2, bleed: 2.4,
-    driftMin: .48, driftTurn: 1.02, shareMid: .62, shareOut: .22, driftKick: .45, slide: 43, slideIn: 1.8, slideOut: .75, tier1: 320, tier2: 360, tier3: 400, miniT: 26, miniT2: 76, miniT3: 122, loose: .68, looseGrip: 1.6,
+  buggy: { name: 'Dune buggy', about: 'The heavyweight. High top speed, barely notices dirt, and shoves everyone else aside.', tiers: 3, mass: 1.45, noHop: true, hide: ['leanShift', 'hopTurn', 'hop', 'wheelie', 'wheelieT', 'wheelieTurn'], set: {
+    topSpeed: 86, accel: .9, brake: 1.35, offroad: .82, steer: 1.35, steerFast: .52, steerResp: .45, turnLoss2: .02, miniMul: 1.22, gripRoad: .24, gripMat: .2, bleed: 2.4,
+    driftMin: .48, driftTurn: 1.02, shareMid: .62, shareOut: .22, driftKick: .45, slide: 43, slideIn: 1.8, slideOut: .75, tier1: 270, tier2: 300, tier3: 330, miniT: 26, miniT2: 76, miniT3: 122, loose: .5, looseGrip: 2,
   } },
-  pit: { name: 'Pit bike', about: 'Tiny and nimble. Lower top speed, quicker tricks.', tiers: 1, wheelies: true, quick: .78, hide: ['tier2', 'miniT2', 'tier3', 'miniT3'], set: {
+  pit: { name: 'Pit bike', about: 'Tiny and nimble. Lower top speed, quicker tricks.', tiers: 1, mass: .7, wheelies: true, quick: .78, hide: ['tier2', 'miniT2', 'tier3', 'miniT3'], set: {
     wheelie: .14, topSpeed: 80, accel: 1.65, brake: 1.9, offroad: .5, steer: 1.5, steerResp: .26, turnLoss2: .004, gripMat: .1, hop: 11,
     driftTurn: 1.1, driftKick: 0, slide: 0, slideIn: 5, slideOut: 5, chargeIn: 6, miniT: 36, leanShift: .8,
   } },

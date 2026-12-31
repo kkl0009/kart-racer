@@ -77,6 +77,9 @@ function drawSky(t, dt) {
   bolt.visible = flash > .02; bolt.material.opacity = Math.min(1, flash * 1.6); const lit = flashOn ? flash * flash * .8 : 0; skyDome.material.uniforms.flash.value = lit; hemi.intensity = look.hi + lit * 2.6;
   scene.fog.color.copy(look.fog); if (lit) scene.fog.color.lerp(C.set(0xb9c2e0), lit * .5);
 
+  drops(t);
+}
+function drops(t) {                                        // rain and snow, in a box round whoever is looking
   const c = cam.position, W = 40, mod = (v, m) => ((v % m) + m) % m; rainMesh.visible = look.drops > .01; snowMesh.visible = look.flakes > .01;
   if (rainMesh.visible) {
     const H = 18, n = Math.round(DROPS * look.drops), p = rainMesh.geometry.attributes.position, A = p.array, len = .5 + look.drops * .45, L = look.lean; rainMesh.geometry.setDrawRange(0, n * 2); rainMesh.material.opacity = .26 + look.drops * .2;

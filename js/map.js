@@ -1,0 +1,19 @@
+'use strict';
+/* ================================================================
+   THE MAP  the whole loop from above, with everyone on it. You are the
+   arrow, extra players are arrows in their own colours, everybody else
+   is a dot in the colour of their name tag. The striped mark is the line.
+   ================================================================ */
+const MAP = (() => { const l = []; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let s = 0; s < N; s += 7) { const p = place(s, 0), x = -p.x, y = -p.z; l.push([x, y]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } const turn = y1 - y0 > x1 - x0; return { l, turn, x0, x1, y0, y1 }; })();      // seen from above with +z up the page, x runs right to left
+function drawMap(c, x, y, w, h, bare) {
+  const { l, turn, x0, x1, y0, y1 } = MAP, bw = turn ? y1 - y0 : x1 - x0, bh = turn ? x1 - x0 : y1 - y0, k1 = Math.min(w * .88 / bw, h * .86 / bh), at1 = (a, b) => { const u = a - (x0 + x1) / 2, v = b - (y0 + y1) / 2; return turn ? [x + w / 2 - v * k1, y + h / 2 + u * k1] : [x + w / 2 + u * k1, y + h / 2 + v * k1]; }, pt = q => at1(-q.x, -q.z), u = Math.min(w, h * 1.5) / 100;
+  c.save(); c.lineJoin = c.lineCap = 'round'; c.beginPath(); l.forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](...at1(...q))); c.closePath(); c.strokeStyle = '#141217e0'; c.lineWidth = 9.5 * u; c.stroke(); c.strokeStyle = '#f4eee0'; c.lineWidth = 5 * u; c.stroke(); c.strokeStyle = '#4a4653'; c.lineWidth = 3.4 * u; c.stroke();
+  { const a = pt(place(0, -HALF * 1.8)), b = pt(place(0, HALF * 1.8)); c.strokeStyle = INK; c.lineWidth = 4 * u; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 1.8 * u; c.stroke(); }
+  const dot = (q, col, r, faint) => { const [a, b] = pt(q); c.globalAlpha = faint ? .45 : 1; c.fillStyle = INK; c.beginPath(); c.arc(a, b, (r + 1.1) * u, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(a, b, r * u, 0, 7); c.fill(); c.globalAlpha = 1; };
+  const arrow = (q, col) => { const [a, b] = pt(q), f = pt({ x: q.x + Math.sin(q.yaw) * 5, z: q.z + Math.cos(q.yaw) * 5 }); c.save(); c.translate(a, b); c.rotate(Math.atan2(f[1] - b, f[0] - a)); c.beginPath(); c.moveTo(5.6 * u, 0); c.lineTo(-3.8 * u, 4 * u); c.lineTo(-1.8 * u, 0); c.lineTo(-3.8 * u, -4 * u); c.closePath(); c.strokeStyle = INK; c.lineWidth = 2.6 * u; c.stroke(); c.fillStyle = col; c.fill(); c.restore(); };
+  for (const r of racers) if (!r.mate && r.cur) dot(r.k, r.c.suit[0] === '#262b2e' ? '#8d95a3' : r.c.suit[0], 2.5);
+  for (const g of net.ghosts.values()) { const q = rivals.get(g.peer), b = g.buf.at(-1); if (q || b) dot(q || b, g.color, 3, !q); }
+  for (const r of mates()) if (r.cur) arrow(r.k, SEAT_COL[r.c.seat]); arrow(me, SEAT_COL[0]); c.restore();
+}
+let mapN = 0;
+function stepMap() { const e = $('map'), on = !splitOn(); if (e.hidden === on) e.hidden = !on; if (!on || ++mapN % 2) return; const c = e.getContext('2d'); c.clearRect(0, 0, e.width, e.height); drawMap(c, 0, 0, e.width, e.height); }

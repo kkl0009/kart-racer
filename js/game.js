@@ -3,7 +3,7 @@
    GAME FLOW, LAPS AND CAMERA
    ================================================================ */
 let mixedLap = false, mode = 'title', resumeTo = 'race', count = 0, rev = 0, frame = 0, lapT = 0, lap = 1, gate = 0, best = load(bestKey(), null), last = null;
-const camS = { x: 0, y: 0, z: 0, yaw: 0, lx: 0, ly: 0, lz: 0, fov: P.fov, ky: 0, back: 0, oy: 0, op: 0 }; let camIdle = 0;
+let camS = { x: 0, y: 0, z: 0, yaw: 0, lx: 0, ly: 0, lz: 0, fov: P.fov, ky: 0, back: 0, oy: 0, op: 0 }; let camIdle = 0;
 const GATES = 8;
 function snapCam() { camS.oy = camS.op = 0; camS.yaw = k.yaw; camS.ky = k.y; }
 function setVehicle(id) {
@@ -48,14 +48,15 @@ function setMode(m) {
 }
 const fmt = f => { const t = f / 60, m = Math.floor(t / 60); return m + ':' + (t % 60).toFixed(2).padStart(5, '0'); };
 let noteT = 0, shownSurf = 'asphalt';
-function note(t, c) { if (quiet) return; const e = $('note'); e.textContent = t; e.style.color = c; noteT = 45; if (!calm) e.animate?.([{ transform: 'rotate(-9deg) scale(1.7)' }, { transform: 'rotate(-3deg) scale(.94)', offset: .6 }, { transform: 'rotate(-4deg)' }], { duration: 190, fill: 'forwards' }); }
+let noteSay = ['', ''], safeS = N - 14;
+function note(t, c) { if (quiet) return; if (who) { who.say(t, c); return; } noteSay = [t, c]; const e = $('note'); e.textContent = t; e.style.color = c; noteT = 45; if (!calm) e.animate?.([{ transform: 'rotate(-9deg) scale(1.7)' }, { transform: 'rotate(-3deg) scale(.94)', offset: .6 }, { transform: 'rotate(-4deg)' }], { duration: 190, fill: 'forwards' }); }
 const IDLE = { stick: 0, pitch: 0, accel: false, brake: false, drift: false };
 function startResult(h) { return h > 116 ? 'burn' : h >= 100 ? 70 : h >= 88 ? 55 : h >= 74 ? 45 : h >= 58 ? 30 : h >= 42 ? 20 : h >= 26 ? 10 : 0; }
 
 function tick(inp) {
   frame++; if (mode !== 'pause') stepActs(inp); if (inp.songHit && (mode === 'title' || mode === 'pause')) { nextSong(); return; }
   if (mode === 'show') return;
-  if (RACE.phase === 'photo') { photoStep(); return; }
+  if (RACE.phase === 'photo') { photoStep(); if (RACE.phase === 'photo') { stepKart(pilotInput()); unbreak(); stepCam(IDLE); } return; }
   if (mode === 'title') { if (inp.confirm) { wakeAudio(); restart(); } return; }
   if (inp.menu && RACE.online && mode === 'count') inp.menu = false;
   if (inp.menu) { setMode(mode === 'pause' ? resumeTo : 'pause'); return; }
@@ -75,7 +76,7 @@ function tick(inp) {
     if (k.goT && !--k.goT) $('big').textContent = '';
     if (RACE.phase === 'done' || RACE.phase === 'wait') { const q = pilotInput(); for (const n of ['camX', 'camY', 'camReset', 'look']) q[n] = inp[n]; inp = q; }
     if (inp.recoverHit) recover();
-    const on = k.surf; motor.gas = inp.accel ? 1 : 0; motor.brake = inp.brake && !inp.accel ? 1 : 0; if (k.down) motor.gas = motor.brake = 0; if (inp.kickHit) kick(inp.stick < -.3 ? 'left' : 'right'); stepKick(); stepKart(inp); stepCheer(); stepNitro(); stepRacers(); raceStep(); lapT++;
+    const on = k.surf; motor.gas = inp.accel ? 1 : 0; motor.brake = inp.brake && !inp.accel ? 1 : 0; if (k.down) motor.gas = motor.brake = 0; if (inp.kickHit) kick(inp.stick < -.3 ? 'left' : 'right'); stepKick(); stepKart(inp); stepCheer(); stepNitro(); unbreak(); stepRacers(); raceStep(); lapT++;
     if (road === 'mixed' && k.surf !== on && k.grounded && !k.feat && ALL[k.surf] && k.surf !== shownSurf) { shownSurf = k.surf; if (!noteT) note(ALL[k.surf].name, '#fff8e8'); }
     const sec = Math.floor(k.s / N * GATES);
     if (Math.abs(k.l) < HALF + 1) { if (sec === gate + 1 || (gate === 0 && sec === 2)) gate = sec; else if (sec === 0 && gate === GATES - 1) { gate = 0; last = lapT; if (!mixedLap && (!best || lapT < best)) { best = lapT; save(bestKey(), best); note('Best lap', '#ffd23f'); } lap++; lapT = 0; mixedLap = false; } }
@@ -83,7 +84,11 @@ function tick(inp) {
   stepFx(); stepCam(inp);
   if (noteT) noteT--;
 }
+/* If a number ever goes bad, everything drawn from it vanishes. Start again from the last good spot instead */
+function unbreak() { if (Number.isFinite(k.x + k.y + k.z + k.speed + k.dir + k.turn + k.slide + k.lean)) { safeS = k.s; return; } mend(); }
+function mend() { quiet = false; who = null; resetKart(Number.isFinite(safeS) ? safeS : N - 14, 0); pilot = null; lean = bank = spinA = far = lookB = airUp = stillB = heatUp = rush = 0; Object.assign(camS, { x: 0, y: 0, z: 0, yaw: 0, fov: P.fov, ky: 0, back: 0, oy: 0, op: 0 }); snapCam(); kart.acting = null; dialNow = 0; snap(); myWas = k.s; if (!Number.isFinite(myProg)) myProg = 0; }
 function stepCam(inp) {
+  const drag = who ? NODRAG : window.lookDrag;
   const w = k.pipe || (k.wall > .15 ? k.wv : null), along = w && Math.atan2(w.tx * Math.sign(Math.sin(k.dir) * w.tx + Math.cos(k.dir) * w.tz || 1), w.tz * Math.sign(Math.sin(k.dir) * w.tx + Math.cos(k.dir) * w.tz || 1));
   const mid = w ? along + wrap(k.dir - along) * .3 : k.speed < 0 ? k.yaw : k.dir + wrap(k.yaw - k.dir) * .3;
   if (k.down) { camS.ky += (k.down.y - .2 - camS.ky) * .12; camS.fov += (P.fov - camS.fov) * .09; camS.back = 0; return; }
