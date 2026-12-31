@@ -6,10 +6,6 @@ let mixedLap = false, mode = 'title', resumeTo = 'race', count = 0, rev = 0, fra
 const camS = { x: 0, y: 0, z: 0, yaw: 0, lx: 0, ly: 0, lz: 0, fov: P.fov, ky: 0, back: 0, oy: 0, op: 0 }; let camIdle = 0;
 const GATES = 8;
 function snapCam() { camS.oy = camS.op = 0; camS.yaw = k.yaw; camS.ky = k.y; }
-function restart() {
-  mixedLap = false;
-  k.nos = 0; for (const b of BOTTLES) b.back = 0;
-  score = 0; gridMe(); snapCam(); gridRacers(); count = 200; rev = 0; lapT = 0; lap = 1; gate = 0; last = null; setMode('count'); }
 function setVehicle(id) {
   if (id === vid || !VEHICLES[id]) return;
   vid = id; VH = VEHICLES[id]; save('skidloop.vehicle', id); loadParams(); showModel(); best = load(bestKey(), null); drawTune(); drawPick(); drawKeys(); drawRider(); worn = dressed();
@@ -44,7 +40,7 @@ function recover() {
 }
 function setMode(m) {
   if (m === 'pause') resumeTo = mode;
-  mode = m; $('title').hidden = m !== 'title'; $('pause').hidden = m !== 'pause'; $('hud').hidden = m === 'title';
+  mode = m; $('title').hidden = m !== 'title'; $('pause').hidden = m !== 'pause'; $('hud').hidden = m === 'title' || m === 'show'; if (m === 'pause') drawRaceMenu();
   $('big').style.visibility = m === 'pause' ? 'hidden' : ''; if (m === 'pause') drawRemap();
   if (m !== 'title') document.activeElement?.blur?.();
   TC.clear(); drawTouch(); mixMusic(); if (net.room) netSend(performance.now(), true);
@@ -57,9 +53,12 @@ function startResult(h) { return h > 116 ? 'burn' : h >= 100 ? 70 : h >= 88 ? 55
 
 function tick(inp) {
   frame++; if (mode !== 'pause') stepActs(inp); if (inp.songHit && (mode === 'title' || mode === 'pause')) { nextSong(); return; }
+  if (mode === 'show') return;
+  if (RACE.phase === 'photo') { photoStep(); return; }
   if (mode === 'title') { if (inp.confirm) { wakeAudio(); restart(); } return; }
+  if (inp.menu && RACE.online && mode === 'count') inp.menu = false;
   if (inp.menu) { setMode(mode === 'pause' ? resumeTo : 'pause'); return; }
-  if (mode === 'pause') return;
+  if (mode === 'pause') { if (RACE.online && RACE.phase === 'run') RACE.t++; return; }      // the clock does not wait while friends race on
   if (inp.again) { restart(); return; }
   if (mode === 'count') {
     count--; const n = Math.ceil(count / 60), big = $('big');
@@ -68,13 +67,14 @@ function tick(inp) {
     else big.textContent = '';
     stepKart(IDLE); k.speed = 0; k.revving = rev; stepRacers();
     if (count <= 0) {
-      setMode('race'); big.textContent = 'Go'; sfx('beep', 880); k.goT = 45; k.revving = 0; goRacers();
+      setMode('race'); RACE.phase = 'run'; RACE.t = 0; big.textContent = 'Go'; sfx('beep', 880); k.goT = 45; k.revving = 0; goRacers();
       const r = startResult(rev); if (r === 'burn') { k.spin = 55; k.burn = 70; note('Too early', '#ffb59a'); } else if (r) { boost('pad', r); note(r === 70 ? 'Perfect start' : 'Start boost', '#ffd23f'); }
     }
   } else {
     if (k.goT && !--k.goT) $('big').textContent = '';
+    if (RACE.phase === 'done' || RACE.phase === 'wait') { const q = pilotInput(); for (const n of ['camX', 'camY', 'camReset', 'look']) q[n] = inp[n]; inp = q; }
     if (inp.recoverHit) recover();
-    const on = k.surf; motor.gas = inp.accel ? 1 : 0; motor.brake = inp.brake && !inp.accel ? 1 : 0; if (k.down) motor.gas = motor.brake = 0; if (inp.kickHit) kick(inp.stick < -.3 ? 'left' : 'right'); stepKick(); stepKart(inp); stepCheer(); stepNitro(); stepRacers(); lapT++;
+    const on = k.surf; motor.gas = inp.accel ? 1 : 0; motor.brake = inp.brake && !inp.accel ? 1 : 0; if (k.down) motor.gas = motor.brake = 0; if (inp.kickHit) kick(inp.stick < -.3 ? 'left' : 'right'); stepKick(); stepKart(inp); stepCheer(); stepNitro(); stepRacers(); raceStep(); lapT++;
     if (road === 'mixed' && k.surf !== on && k.grounded && !k.feat && ALL[k.surf] && k.surf !== shownSurf) { shownSurf = k.surf; if (!noteT) note(ALL[k.surf].name, '#fff8e8'); }
     const sec = Math.floor(k.s / N * GATES);
     if (Math.abs(k.l) < HALF + 1) { if (sec === gate + 1 || (gate === 0 && sec === 2)) gate = sec; else if (sec === 0 && gate === GATES - 1) { gate = 0; last = lapT; if (!mixedLap && (!best || lapT < best)) { best = lapT; save(bestKey(), best); note('Best lap', '#ffd23f'); } lap++; lapT = 0; mixedLap = false; } }

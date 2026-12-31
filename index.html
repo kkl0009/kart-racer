@@ -5,7 +5,7 @@
 <title>Air Time</title>
 <meta name="claude:search" content="Air Time (first called Skidloop) is an original 3D arcade stunt racing prototype in the style of early 2000s console extreme sports games, on a dirt-lot track covered in graffiti, with riders in race suits and full-face helmets whose colours and build you choose, a kart that drifts wide and a bike that leans in tight and does wheelies, and a quad that powerslides and shrugs off rough ground. A pink ramp launches either one into a glide on a folded-paper wing. The road can be asphalt, grass, sand, mud, snow, ice or a mix, each with its own grip and tyre tracks. Oil, pits, water and lava can be switched on. Weather runs from clear to light rain, rain, downpour, thunderstorm and snowfall, at dawn, day, sunset, night or a moving clock. Drive with an Xbox controller, touch controls on a phone, or a keyboard: hop, drift to charge two boost tiers, trick off ramps, hit boost pads. Each vehicle has twelve air tricks made from a direction and one or two buttons. A separate trick park loops over jumps for practice. Online rooms let several people drive at once and see each other as ghosts. An original heavy rock track plays behind it. Has live physics tuning sliders and telemetry. Also known as: kart racer, drift handling sandbox, kart physics test level.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link rel="stylesheet" href="css/style.css?v=32">
+<link rel="stylesheet" href="css/style.css?v=33">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -18,9 +18,15 @@
   <div class="vols"><label><span>Music</span><input type="range" data-vol="music" min="0" max="100" step="5"><output></output></label><label><span>Effects</span><input type="range" data-vol="fx" min="0" max="100" step="5"><output></output></label></div>
   <h3 class="rowname">Song</h3>
   <div class="roads wide" data-songs role="group" aria-label="Song"></div>
-  <h3 class="rowname">Riders in the race</h3>
-  <div class="roads" data-racers role="group" aria-label="Riders in the race" style="grid-template-columns:1fr 1fr 1fr"></div>
-  <p style="font-size:15px;margin:-4px 0 14px">That counts you. The others sit out while friends are in your online room.</p>
+  <div class="racebox">
+    <h3 class="rowname">Race</h3>
+    <span>Riders, counting you</span>
+    <div class="roads" data-racers role="group" aria-label="Riders in the race" style="grid-template-columns:1fr 1fr 1fr"></div>
+    <span>Laps</span>
+    <div class="roads" data-laps role="group" aria-label="Laps" style="grid-template-columns:repeat(5,1fr)"></div>
+    <div class="row"><button class="go" data-go>Start race</button><button data-roam hidden>Back to free roam</button></div>
+    <p>With friends in your room, everyone who is out driving is in the race, and the computer riders sit it out.</p>
+  </div>
   <h3 class="rowname">Vehicle</h3>
   <div class="pick" data-pick></div>
   <div data-paint></div>
@@ -48,15 +54,21 @@
 <section id="pause" hidden>
   <h1>Paused</h1>
   <div class="row"><button class="go" id="resume">Resume</button><button id="restart">Restart</button><button id="recover">Back to track</button><button id="opentune">Tuning</button></div>
+  <div class="racebox">
+    <h3 class="rowname">Race</h3>
+    <span>Riders, counting you</span>
+    <div class="roads" data-racers role="group" aria-label="Riders in the race" style="grid-template-columns:1fr 1fr 1fr"></div>
+    <span>Laps</span>
+    <div class="roads" data-laps role="group" aria-label="Laps" style="grid-template-columns:repeat(5,1fr)"></div>
+    <div class="row"><button class="go" data-go>Start race</button><button data-roam hidden>Back to free roam</button></div>
+    <p>With friends in your room, everyone who is out driving is in the race, and the computer riders sit it out.</p>
+  </div>
   <div style="height:18px"></div>
   <h3 class="rowname">Volume</h3>
   <div class="vols"><label><span>Music</span><input type="range" data-vol="music" min="0" max="100" step="5"><output></output></label><label><span>Effects</span><input type="range" data-vol="fx" min="0" max="100" step="5"><output></output></label></div>
   <h3 class="rowname">Song</h3>
   <div class="roads wide" data-songs role="group" aria-label="Song"></div>
   <h2 style="font-size:20px;margin:22px 0 8px">Vehicle, road and sky</h2>
-  <h3 class="rowname">Riders in the race</h3>
-  <div class="roads" data-racers role="group" aria-label="Riders in the race" style="grid-template-columns:1fr 1fr 1fr"></div>
-  <p style="font-size:15px;margin:-4px 0 14px">That counts you. The others sit out while friends are in your online room.</p>
   <h3 class="rowname">Vehicle</h3>
   <div class="pick" data-pick></div>
   <div data-paint></div>
@@ -100,6 +112,16 @@
   <canvas id="dial" width="804" height="540" role="img" aria-label="Speedometer"></canvas>
 </div>
 
+<div id="photo" hidden role="status"></div>
+<div id="show" hidden><i id="flashbulb"></i><span class="rec">Replay</span><canvas id="winart" width="1200" height="380" role="img" aria-label="The winner"></canvas><span class="skip">A or tap to skip</span></div>
+<section id="results" hidden>
+  <h1 id="restitle">Results</h1><p id="ressub"></p>
+  <div class="scroll"><table id="restable"></table></div>
+  <p id="resnote"></p>
+  <div class="row"><button class="go" id="resagain">Race again</button><button id="resmore">See the details</button><button id="resroam">Free roam</button><button id="resmenu">Main menu</button></div>
+  <div class="padbar"><b>A</b> choose <b class="r">B</b> back</div>
+</section>
+
 <div id="touch" hidden>
   <div id="tstick"><i></i></div>
   <div class="t" id="tgas" data-t="gas">Go</div>
@@ -127,7 +149,7 @@
 <script type="module">
 /* Starts the game. The files in js/ share one set of names and run in this order. Raise VERSION with every update, so
    everyone gets the new files together instead of a mix of old and new. */
-const VERSION = '32', FILES = ['core', 'tuning', 'track', 'input', 'physics', 'stage', 'street-art', 'shapes', 'vehicles', 'rider', 'tricks', 'acting', 'paraglider', 'level', 'roads', 'hazards', 'sky', 'picture', 'sound', 'music', 'game', 'nitrous', 'draw', 'relay', 'online', 'racers', 'kicks', 'hud', 'menu', 'interface', 'main'];
+const VERSION = '33', FILES = ['core', 'tuning', 'track', 'input', 'physics', 'stage', 'street-art', 'shapes', 'vehicles', 'rider', 'tricks', 'acting', 'paraglider', 'level', 'roads', 'hazards', 'sky', 'picture', 'sound', 'music', 'game', 'nitrous', 'draw', 'relay', 'online', 'racers', 'kicks', 'hud', 'race', 'menu', 'interface', 'main'];
 const say = t => { const b = document.getElementById('start'); b.disabled = !!t; b.textContent = t || 'Start driving'; };
 window.asset = path => path + '?v=' + VERSION; window.gameVersion = VERSION; say('Loading…');
 try {

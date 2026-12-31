@@ -45,7 +45,7 @@ const canTrick = () => !k.out && (!k.glide || k.open > .7) && (!k.grounded || (k
 function clearRun() { k.tricks = k.began = k.pts = k.cA = k.cB = k.cWait = k.cBuf = k.recent = 0; k.list = []; k.combo = null; }
 function award(id, pts) { k.pts += pts * (k.list.includes(id) ? .5 : 1); k.list = [...k.list, id]; }      // repeats in the same jump count half
 function payOff(big) {
-  const extra = Math.max(0, k.pts - 1), n = k.list.length, won = Math.round(k.pts * 100 * (1 + .25 * (n - 1)) / 10) * 10; if (!quiet) score += won;
+  const extra = Math.max(0, k.pts - 1), n = k.list.length, won = Math.round(k.pts * 100 * (1 + .25 * (n - 1)) / 10) * 10; if (!quiet) score += won; if (k.stat && !k.stat.done) { k.stat.score += won; k.stat.tricks += n; }
   boost('trick', Math.round((big ? P.trickBigT : P.trickSmallT) + Math.min(60, extra * P.trickMoreT)));
   if ((!quiet || k.npc) && k.grounded && k.pts >= 2) cheer(k.pts); note(`Trick boost +${won}`, '#ffd23f');
 }

@@ -18,7 +18,7 @@ const KICKS = Object.fromEntries(Object.entries({
   for (const d of [c, right]) { let was = {}; d.keys = [[0, {}], ...d.keys.map(([u, q]) => [u, was = { ...was, ...q }]), [1, {}]]; d.parts = Object.keys(was); } return [v, { left: c, right }];
 }));
 const everyone = () => [me, ...racers.map(r => r.k)], nameOf = q => racers.find(r => r.k === q)?.c.name || 'You';
-const steady = q => !q.down && !q.out && !q.glide && !q.pipe && !(q.safe2 > 0);
+const steady = q => !q.gone && !q.down && !q.out && !q.glide && !q.pipe && !(q.safe2 > 0);
 /* where someone is, seen from whoever is k: metres to the left and ahead */
 function beside(q) { const dx = q.x - k.x, dz = q.z - k.z, s = Math.sin(k.yaw), c = Math.cos(k.yaw); return { left: dx * c - dz * s, ahead: dx * s + dz * c, up: q.y - k.y }; }
 function kickable(slack = 1) {                              // the nearest racer a boot could reach
@@ -34,7 +34,7 @@ function stepKick() {                                       // once a frame for 
   const a = k.act; if (!a || a.id[0] !== 'K' || k.landed || a.t < KICK.from || a.t > KICK.to) return;
   let t = k.mark && steady(k.mark) ? { q: k.mark, ...beside(k.mark) } : null; if (!t || Math.abs(t.left) > KICK.side * 1.45 || Math.abs(t.ahead) > KICK.along * 1.6 || Math.abs(t.up) > 1.4) t = kickable();      // whoever was in reach when it began gets a little less room to escape
   if (!t || (t.left > 0) !== (a.id === 'K:left')) return;
-  k.landed = true; const s = t.left > 0 ? 1 : -1; k.kx -= Math.cos(k.yaw) * s * .035; k.kz += Math.sin(k.yaw) * s * .035; k.suspV += .03;  knockOff(t.q, k);
+  k.landed = true; if (k.stat && !k.stat.done) k.stat.kicks++; const s = t.left > 0 ? 1 : -1; k.kx -= Math.cos(k.yaw) * s * .035; k.kz += Math.sin(k.yaw) * s * .035; k.suspV += .03;  knockOff(t.q, k);
 }
 function knockOff(q, by) {
   const dx = q.x - by.x, dz = q.z - by.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d, v = q.speed * .01, v0 = racers.find(r => r.k === q)?.v || vidOfMe(), h = SEATS[v0].hips, s = Math.sin(q.yaw), c = Math.cos(q.yaw);

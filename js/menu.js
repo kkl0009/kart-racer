@@ -5,7 +5,7 @@
    the right stick scrolls. The arrow keys do the same as the D-pad.
    ================================================================ */
 let navAt = null, navBox = null, navHeld = null, navNext = 0, navUsed = false;
-const panel = () => !$('tune').hidden && mode !== 'title' ? $('tune') : mode === 'title' ? $('title') : mode === 'pause' ? $('pause') : null;
+const panel = () => !$('tune').hidden && mode !== 'title' ? $('tune') : mode === 'title' ? $('title') : mode === 'pause' ? $('pause') : mode === 'show' && SHOW.phase === 'results' ? $('results') : null;
 const navList = p => [...p.querySelectorAll('button, input, summary')].filter(e => !e.disabled && e.type !== 'color' && e.type !== 'text' && !(e.tagName === 'INPUT' && e.type !== 'range') && e.offsetParent !== null);
 function navTo(e, p, quick) {
   document.querySelectorAll('.nav').forEach(q => q !== e && q.classList.remove('nav')); navAt = e; if (!e) return; e.classList.add('nav');
@@ -30,7 +30,7 @@ function navJump(p, d) {                                    // to the first cont
   const l = navList(p), heads = [...p.querySelectorAll('.rowname, h2, h3')].filter(e => e.offsetParent !== null), from = navHere(p), y = from ? boxOf(from, p).y : -1e9, firsts = [l[0], ...heads.map(h => l.find(e => h.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING))].filter((e, i, q) => e && q.indexOf(e) === i);
   const pick = d > 0 ? firsts.find(e => boxOf(e, p).y > y + 12) : firsts.filter(e => boxOf(e, p).y < y - 12).pop(); if (pick) { navTo(pick, p); sfx('nav'); }
 }
-function navBack() { if (!$('tune').hidden) { toggleTune(); return; } if (mode === 'pause') setMode(resumeTo); else if (mode === 'title') navTo($('start'), $('title')); }
+function navBack() { if (!$('tune').hidden) { toggleTune(); return; } if (mode === 'pause') setMode(resumeTo); else if (mode === 'title') navTo($('start'), $('title')); else if (mode === 'show' && $('resmore').dataset.to === 'times') drawResults('times'); }
 /* Called every frame while a menu is up. Everything the controller presses is used up here, so nothing leaks into the race. */
 function stepMenu(inp, now) {
   const p = panel(), n = inp.nav; if (!p) return; document.body.classList.toggle('padded', inp.pad && navUsed || inp.pad);

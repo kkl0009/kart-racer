@@ -77,7 +77,8 @@ function draw(al, now, dt) {
 
   if (k.down && mode !== 'title') { const w = downAt(k.down, al); v.x = w.x; v.y = w.y - .4; v.z = w.z; }      // the view stays with whoever fell, and watches the vehicle go
   for (const id in MODELS) if (id !== vid) seatRider(MODELS[id]);
-  if (mode === 'title') { const a = now * .00016; const w = innerWidth > 800 ? 1.35 : 0; cam.position.set(v.x + Math.sin(a) * 5, v.y + 1.9, v.z + Math.cos(a) * 5); cam.up.set(0, 1, 0); cam.lookAt(v.x - Math.cos(a) * w, v.y + .7, v.z + Math.sin(a) * w); cam.fov = 45; }
+  rig.visible = mode !== 'show'; if (mode === 'show') { blob.visible = false; const p = drawShow(now, dt); v.x = p.x; v.y = p.y; v.z = p.z; }
+  else if (mode === 'title') { const a = now * .00016; const w = innerWidth > 800 ? 1.35 : 0; cam.position.set(v.x + Math.sin(a) * 5, v.y + 1.9, v.z + Math.cos(a) * 5); cam.up.set(0, 1, 0); cam.lookAt(v.x - Math.cos(a) * w, v.y + .7, v.z + Math.sin(a) * w); cam.fov = 45; }
   else {
     const y = CA.yaw + wrap(camS.yaw - CA.yaw) * al + (camS.back ? Math.PI : 0) + lerp(CA.oy, camS.oy, al), op = lerp(CA.op, camS.op, al), look = smooth(Math.hypot(wrap(lerp(CA.oy, camS.oy, al)), op) * 2.5), ky = lerp(CA.ky, camS.ky, al), sx = Math.sin(y), cz = Math.cos(y);
     far += ((k.glide ? 1 : 0) - far) * Math.min(1, dt * 3); const cd = P.camDist * (1 + far * .55), ch = P.camHeight - far * .15;
@@ -88,7 +89,7 @@ function draw(al, now, dt) {
     cam.position.set(cx, cy, czz); cam.lookAt(ax, ay, az);
     cam.fov = lerp(CA.fov, camS.fov, al) * (cam.aspect < 1 ? 1.25 : 1) * (1 - fell * .3 * smooth(k.outT / 80));
   }
-  if (mode !== 'title') shakeCam();
+  if (mode !== 'title' && mode !== 'show') shakeCam();
   cam.updateProjectionMatrix();
   drawBottles(now * .001);
   crowd.forEach((o, i) => { o.position.y = Math.max(0, Math.sin(now * .0085 + i * 1.7)) * (.1 + i % 3 * .07); });

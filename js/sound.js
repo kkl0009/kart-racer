@@ -23,7 +23,7 @@ const TREAD = {
 const TYRES = [...new Set(Object.values(TREAD).flatMap(q => [q[0], q[2]]))], motor = { rpm: 1500, gear: 0, cut: 0, gas: 0, brake: 0, id: '', on: [], loops: null, buf: null, bus: null, f: null };
 const aim = (p, v, tc = .05) => { if (p.was !== undefined && Math.abs(p.was - v) <= Math.abs(v) * .004) return; p.was = v; p.setTargetAtTime(v, ac.currentTime, tc); };
 /* Volumes, 0 to 100. The two scales are matched so that equal settings leave the music clearly on top. */
-const VOL = { fx: load('skidloop.vol.fx', 70) }, curve = v => (v / 100) ** 1.6, fxLevel = () => curve(VOL.fx) * FX_TOP, FX_TOP = .75, MUSIC_TOP = .95;
+const VOL = { fx: load('skidloop.vol.fx', 70) }, curve = v => (v / 100) ** 1.6, fxLevel = () => curve(VOL.fx) * FX_TOP, FX_TOP = 1.32, MUSIC_TOP = .84;
 function loopOf(id, out) { const [at, len] = BANK[id], s = ac.createBufferSource(), g = ac.createGain(); s.buffer = motor.buf; s.loop = true; s.loopStart = at; s.loopEnd = at + len; g.gain.value = 0; s.connect(g); g.connect(out); s.start(0, at + Math.random() * len * .9); return { s, g }; }
 function shot(id, vol = .5, rate = 1, when = 0) { if (!motor.buf || !(vol > .005)) return false; const [at, len] = BANK[id], s = ac.createBufferSource(), g = ac.createGain(), n = ac.currentTime + when; s.buffer = motor.buf; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(fx); s.start(n, at, len); return true; }
 /* Kicks, falls and the riders' voices live in a file of their own: [start, length] in seconds. f = women, m = men */
@@ -37,7 +37,7 @@ async function loadBank() {
   try {  motor.buf = await ac.decodeAudioData(await fetchSound('sounds/effects.mp3')); }
   catch { return; }                                        // no engine note then, but the game still plays
   motor.bus = ac.createGain(); motor.bus.gain.value = 0; motor.f = ac.createBiquadFilter(); motor.f.type = 'lowpass'; motor.f.frequency.value = 2000; motor.f.connect(motor.bus); motor.bus.connect(fx);
-  motor.loops = Object.fromEntries([...TYRES, 'wind'].map(id => [id, loopOf(id, master)]));
+  motor.loops = Object.fromEntries([...TYRES, 'wind'].map(id => [id, loopOf(id, fx)]));
 }
 function landSound(impact) {
   if (!ac || ac.state !== 'running' || !(impact > 5)) return; const E = ENGINE[vid], q = clamp((impact - 6) / 52, 0, 1), on = k.feat ? 'asphalt' : surfFx(), r = (1.18 - E.heavy * .32) * (.95 + Math.random() * .1);
@@ -55,15 +55,15 @@ function runSound(dt) {
   if (dead) want = E.idle * .8; want = clamp(want, E.idle, E.red); motor.rpm += (want - motor.rpm) * Math.min(1, dt * (want > motor.rpm ? 8.5 : 6.5)); const load = gas * (motor.cut > 0 ? .15 : 1) * (motor.rpm > E.red * .955 && (n * 17 | 0) % 2 ? .35 : 1);      // the limiter stutters
   const R = [0, 1, 2, 3, 4].map(i => BANK[vid + i][2]); let b = 0; while (b < 3 && motor.rpm > R[b + 1]) b++; const x = clamp(Math.log(motor.rpm / R[b]) / Math.log(R[b + 1] / R[b]), 0, 1);
   motor.on.forEach((q, i) => { aim(q.s.playbackRate, clamp(motor.rpm / R[i], .4, 2.4), .025); aim(q.g.gain, i === b ? Math.cos(x * Math.PI / 2) : i === b + 1 ? Math.sin(x * Math.PI / 2) : 0, .03); });
-  aim(motor.f.frequency, 900 + 9500 * load + 1500 * motor.rpm / E.red, .04); aim(motor.bus.gain, run && !dead ? E.vol * (.4 + .6 * load) * (.8 + .2 * motor.rpm / E.red) : 0, run ? .05 : .12);
+  aim(motor.f.frequency, 900 + 9500 * load + 1500 * motor.rpm / E.red, .04); aim(motor.bus.gain, run && !dead ? E.vol * 1.5 * (.42 + .58 * load) * (.8 + .2 * motor.rpm / E.red) : 0, run ? .05 : .12);
   // tyres
   const lv = Object.fromEntries(TYRES.map(q => [q, 0])), rt = {}, v = Math.min(1.25, Math.abs(k.speed) / 80), on = k.feat ? 'asphalt' : surfFx(), [roll, rollV, skid, skidV] = TREAD[on] || TREAD.mat;
   if (run && k.grounded && !dead) {
     const wetRoad = on === 'asphalt' && WEATHER[wx].wet > 0, side = Math.sin(Math.min(1.4, k.slip)), slide = clamp(Math.max(side * 1.7 - .12, k.drift ? (VH.tiers > 1 ? .6 : .34) : 0, k.spin ? .8 : 0) * Math.min(1, v * 2.2), 0, 1), lock = motor.brake && k.speed > 22 ? .5 : 0, burn = rev && k.stand ? .55 : gas && k.wspin > 9 ? .4 : 0, bite = Math.max(slide, lock * v * 1.2, burn);
     lv[roll] += rollV * v ** .8; rt[roll] = (.62 + .5 * v) * E.tyre; if (bite > .04) { lv[skid] += skidV * bite * (wetRoad ? .3 : 1); rt[skid] = skid === 'squeal' ? E.tyre * (.84 + .16 * v + .1 * slide + .02 * Math.sin(n * 7)) : Math.max(rt[skid] || 0, (.8 + .45 * v) * E.tyre); } if (wetRoad) { lv.wet += .15 * v + .1 * slide; rt.wet = .8 + .4 * v; }
   }
-  for (const q of TYRES) { aim(motor.loops[q].g.gain, lv[q], lv[q] ? .045 : .07); if (rt[q]) aim(motor.loops[q].s.playbackRate, rt[q], .06); }
-  const gust = run ? Math.max(0, v - .35) * .16 + (k.glide ? .3 + .3 * Math.max(0, -k.pitchIn) : air ? .14 * v : 0) : 0; aim(motor.loops.wind.g.gain, gust, .12); aim(motor.loops.wind.s.playbackRate, .75 + .5 * v, .1);
+  for (const q of TYRES) { aim(motor.loops[q].g.gain, lv[q] * 1.45, lv[q] ? .045 : .07); if (rt[q]) aim(motor.loops[q].s.playbackRate, rt[q], .06); }
+  const gust = run ? Math.max(0, v - .35) * .16 + (k.glide ? .3 + .3 * Math.max(0, -k.pitchIn) : air ? .14 * v : 0) : 0; aim(motor.loops.wind.g.gain, gust * 1.45, .12); aim(motor.loops.wind.s.playbackRate, .75 + .5 * v, .1);
 }
 function wakeAudio() {
   if (ac) { if (ac.state === 'suspended') ac.resume().catch(() => {}); if (ac.state === 'running') startMusic(); return; }
@@ -92,6 +92,9 @@ function sfx(n, v = 1) {
   if (n === 'boost') { hiss(500, 2600, clamp(v / 60, .35, 1.3), .55); tone(110, 240, .3, 'sawtooth', .12); }
   if (n === 'tier') { const f = [0, 740, 990, 1240][v] || 740; tone(f, f * 1.01, .09, 'square', .07); tone(f * 1.5, f * 1.51, .14, 'square', .07, .07); }
   if (n === 'lip') { hiss(260, 1700, .32, .5); shot('susp', .3, 1.35); }
+  if (n === 'finish') { for (const [f, w] of [[660, 0], [880, .12], [1320, .24]]) tone(f, f * 1.01, .3, 'square', .09, w); hiss(400, 3200, .7, .3); }
+  if (n === 'winner') { for (const [f, w] of [[523, 0], [659, .13], [784, .26], [1047, .4], [784, .56], [1047, .68]]) { tone(f, f * 1.005, .32, 'square', .08, w); tone(f / 2, f / 2, .32, 'sawtooth', .06, w); } hiss(900, 5000, 1.1, .22); }
+  if (n === 'shutter') { hiss(5200, 2600, .05, .5); shot('knock', .35, 2.6); }
   if (n === 'nav') shot('knock', .12, 2.3);
   if (n === 'pick') { shot('knock', .3, 1.7); tone(620, 930, .07, 'triangle', .08); }
   if (n === 'gust') hiss(350, 1300, .4, .35);

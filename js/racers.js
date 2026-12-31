@@ -36,6 +36,8 @@ function bake(m) {
     for (const o of list) { o.updateMatrix(); n3.getNormalMatrix(o.matrix); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, p = g.attributes.position, n = g.attributes.normal, c = o.material.color; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); } if (g !== o.geometry) g.dispose(); o.removeFromParent(); o.geometry.dispose(); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); parent.add(new THREE.Mesh(g, bakeMats[kind] ??= kind === 'dull' ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide }) : gloss(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kind === 'steel' ? .38 : .36, metalness: kind === 'steel' ? .8 : .12, envMapIntensity: kind === 'steel' ? .75 : .35, side: THREE.DoubleSide })))); }
 }
+/* everything needed to draw whoever is k, this instant */
+function poseState() { let a = null; if (k.wall > .01 && k.wv) { wallTilt(k.yaw, k.wall, k.wv); a = { yaw: wq.e.y, pitch: wq.e.x, roll: wq.e.z }; } const q = myState(performance.now(), a), o = { k: q.k, d: q.d, tr: q.r, down: k.down && { ...k.down } }; NUMS.forEach((n, i) => o[n] = q.n[i]); return o; }
 class Racer {
   constructor(c) {
     this.c = c; this.v = c.v; this.k = { npc: true }; this.P = {}; const set = VEHICLES[c.v].set; for (const g of Object.values(TUNING)) for (const r of g) this.P[r[0]] = set[r[0]] ?? r[2]; this.top = this.P.topSpeed;
@@ -62,7 +64,7 @@ class Racer {
       for (const [i, p] of pits.entries()) if (s > p.s - 2 && s < p.s + p.len + 1 && Math.abs(l - p.l - this.slip('p' + i)) < p.w + 1.5) cost += 34 * near;
       for (const [i, z] of zones.entries()) { if (z.s === undefined) continue; const a = (s - z.s) / (z.rs + 3), b = (l - z.l - this.slip('z' + i)) / (z.rl + (z.type === 'shallow' ? 0 : 1.9)); if (a * a + b * b < 1) cost += (z.type === 'lava' ? 40 : z.type === 'oil' ? 34 : 1) * near; }
     }
-    for (const q of [me, ...racers.map(r => r.k)]) { if (q === k || q.out) continue; const d = ahead(q.s - k.s); if (d > 0 && d < 20 && Math.abs(q.l - c) < 2.3) cost += 7 * (1 - d / 22) + (q.speed < k.speed - 4 ? 5 : 0); else if (Math.abs(d) < 2.4 && Math.abs(q.l - c) < 2) cost += 5; }
+    for (const q of [me, ...racers.map(r => r.k)]) { if (q === k || q.out || q.gone) continue; const d = ahead(q.s - k.s); if (d > 0 && d < 20 && Math.abs(q.l - c) < 2.3) cost += 7 * (1 - d / 22) + (q.speed < k.speed - 4 ? 5 : 0); else if (Math.abs(d) < 2.4 && Math.abs(q.l - c) < 2) cost += 5; }
     const ideal = clamp(-bend * 8, -7, 7) + Math.sin(this.wander + k.s * .011) * 4.2; return cost + Math.abs(c - ideal) * .55 + Math.abs(c - this.lane) * .3 + Math.max(0, Math.abs(c) - 9) * 3;
   }
   /* ---- what to press this step ---- */
@@ -107,11 +109,11 @@ class Racer {
     const straight = Math.abs(bendOver(s, 0, 95)) < .12 && k.grounded && !k.drift && !this.holding && sp > 55;
     if (VH.wheelies && straight && !k.wheelie && !k.act && Math.random() < .012) inp.trick = 'up'; if (k.wheelie && Math.abs(bendOver(s, 0, 40)) > .16) inp.trick = 'down';
     k.nos = Math.min(100, k.nos + .022); if (straight && k.nos > 45) this.burn = true; if (k.nos < 3 || !k.grounded || Math.abs(bend) > .3) this.burn = false; inp.cell = this.burn;
-    if (--this.dare < 0 && k.grounded && !k.drift && !k.wheelie && !k.act && !k.spin && !k.feat && Math.abs(bend) < .3 && Math.hypot(me.x - k.x, me.z - k.z) < 11 && ahead(me.s - k.s) < 3) { this.dare = rnd(700, 2200); dareTo(['left', 'left', 'right', 'down'][Math.random() * 4 | 0]); }
+    if (--this.dare < 0 && k.grounded && !k.drift && !k.wheelie && !k.act && !k.spin && !k.feat && Math.abs(bend) < .3 && !me.gone && Math.hypot(me.x - k.x, me.z - k.z) < 11 && ahead(me.s - k.s) < 3) { this.dare = rnd(700, 2200); dareTo(['left', 'left', 'right', 'down'][Math.random() * 4 | 0]); }
     return inp;
   }
   grudge() {                                                // sometimes one of them lashes out at whoever is alongside
-    if (lapT < 420 || !canKick() || k.drift || k.act || this.plan) return; const t = kickable(.92); if (!t) return;
+    if (RACE.t < 420 || this.run?.fin != null || !canKick() || k.drift || k.act || this.plan) return; const t = kickable(.92); if (!t) return;
     if (Math.random() < (t.q === me ? .011 : .035) * (.4 + this.c.nerve)) kick();
   }
   clear(d) { const g = ground(k.x + Math.sin(k.dir) * d, k.z + Math.cos(k.dir) * d); return !g.pit && !g.zone && Math.abs(g.l) < HALF; }
@@ -120,7 +122,7 @@ class Racer {
     this.drive(() => {
       const gap = this.prog - myProg; P.topSpeed = this.top * this.c.skill * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
       if (waiting) { stepKart(IDLE); k.speed = 0; k.revving = this.rev && count < 175 - this.rev * 1.2 ? Math.min(99, 175 - count) : 0; }
-      else { k.revving = 0; stepKick(); const inp = k.down ? IDLE : this.think(); if (k.down) { this.holding = 0; this.ask = null; } else this.grudge(); stepKart(inp); stepCheer(); }
+      else { k.revving = 0; stepKick(); const inp = k.down ? IDLE : this.think(); if (k.down) { this.holding = 0; this.ask = null; } else this.grudge(); stepKart(inp); stepCheer(); statStep(); }
       if (k.oiled && k.spin && k.act?.id !== 'M:0') startAct('M:0', MAD.dur);
       if (k.act) { const a = k.act; if (a.id === 'T:left') a.aim = aimAt(nearestRival()); if (++a.t >= a.dur || k.trick || k.out || k.glide || (a.id[0] === 'T' && (k.drift || k.wheelie || k.spin || k.wob))) k.act = null; }
       if (!waiting && !k.out && !k.spin && !k.down) {                  // stuck, or facing the wrong way: start again from clear road
@@ -131,7 +133,7 @@ class Racer {
       const d = ahead(k.s - this.was); this.prog += d; if (this.was > N * .8 && k.s < N * .2) { this.lap++; this.err = {}; this.wander = rnd(0, 9); } this.was = k.s; this.state(); this.fx();
     });
   }
-  state() { this.drive(() => { this.prev = this.cur; let a = null; if (k.wall > .01 && k.wv) { wallTilt(k.yaw, k.wall, k.wv); a = { yaw: wq.e.y, pitch: wq.e.x, roll: wq.e.z }; } const q = myState(performance.now(), a), o = { k: q.k, d: q.d, tr: q.r, down: k.down }; NUMS.forEach((n, i) => o[n] = q.n[i]); this.cur = o; this.prev ??= o; }); }
+  state() { this.drive(() => { this.prev = this.cur; this.cur = poseState(); this.prev ??= this.cur; }); }
   fx() {                                                    // a lighter version of what your own wheels throw up
     if (Math.hypot(k.x - cam.position.x, k.z - cam.position.z) > 75) return; chargeFx(this.g.m); if (!k.grounded) return;
     const m = this.g.m, sy = Math.sin(k.yaw), cy = Math.cos(k.yaw), t = tier(), c = TIERS[t], R = ALL[surfFx()];
@@ -148,7 +150,7 @@ class Racer {
   }
 }
 /* ---- the field ---- */
-const racing = () => racerCount > 0 && !(net.room && net.ghosts.size) && !net.busy;      // alone in a room still counts as alone
+const racing = () => RACE.on && !RACE.online && racerCount > 0;
 function fieldRacers() {                                    // make or remove racers so the right number are there
   const want = racing() ? racerCount : 0; if (racers.length === want) return; racers.splice(want).forEach(r => r.dispose()); while (racers.length < want) racers.push(new Racer(CREW[racers.length]));
 }
@@ -166,13 +168,12 @@ let knocked = 0;
 function jostle() {                                         // nobody drives through anybody: they lean each other aside
   const all = [me, ...racers.map(r => r.k)]; if (knocked) knocked--;
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-    const a = all[i], b = all[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d > 1.5 || d < .01 || Math.abs(a.y - b.y) > 1.1 || a.out || b.out || a.down || b.down || a.pipe || b.pipe || a.guard > 20 || b.guard > 20) continue;
+    const a = all[i], b = all[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d > 1.5 || d < .01 || Math.abs(a.y - b.y) > 1.1 || a.out || b.out || a.down || b.down || a.gone || b.gone || a.pipe || b.pipe || a.guard > 20 || b.guard > 20) continue;
     const q = (1.5 - d) * .055 / d; a.kx -= dx * q; a.kz -= dz * q; b.kx += dx * q; b.kz += dz * q;
     if (a === me && !knocked) { knocked = 40; sfx('hit', .35); rumble(110, .3, .4); for (let n = 0; n < 5; n++) spark((a.x + b.x) / 2, a.y + .5, (a.z + b.z) / 2, Math.sin(a.dir) * a.speed * .4, Math.cos(a.dir) * a.speed * .4, 0xffe2a8, .8); }
   }
 }
-function drawRacers(al, now, dt) { const on = mode !== 'title'; for (const r of racers) if (on) r.draw(al, now, dt); else r.g.root.visible = r.shade.visible = false; }
-const placeNow = () => 1 + racers.filter(r => r.prog > myProg).length;
+function drawRacers(al, now, dt) { if (mode === 'show') return; const on = mode !== 'title'; for (const r of racers) if (on) r.draw(al, now, dt); else r.g.root.visible = r.shade.visible = false; }
 /* the two nearest are heard */
 const voices = [];
 function racerSound() {
@@ -183,10 +184,10 @@ function racerSound() {
     if (!pick) { aim(o.g.gain, 0, .08); if (!near.length) o.r = null; continue; }
     const [r, d] = pick; if (o.r !== r) { o.r = r; o.s?.s.stop(); o.s?.g.disconnect(); o.s = loopOf(r.v + '2', o.g); o.s.g.gain.value = 1; }
     const E = ENGINE[r.v], sp = Math.abs(r.k.speed) / r.top, gear = E.gears.find(q => sp < q) || E.gears.at(-1), rpm = r.k.revving ? E.red * .8 : Math.max(E.idle, E.red * .92 * sp / gear), a = Math.atan2(r.k.x - cam.position.x, r.k.z - cam.position.z) - camS.yaw;
-    aim(o.s.s.playbackRate, clamp(rpm / BANK[r.v + '2'][2], .45, 2.1), .05); aim(o.g.gain, r.k.out ? 0 : E.vol * .55 * (1 - d / 60) ** 2, .06); if (o.p.pan) aim(o.p.pan, clamp(-Math.sin(a), -1, 1) * .7, .06);
+    aim(o.s.s.playbackRate, clamp(rpm / BANK[r.v + '2'][2], .45, 2.1), .05); aim(o.g.gain, r.k.out ? 0 : E.vol * .85 * (1 - d / 60) ** 2, .06); if (o.p.pan) aim(o.p.pan, clamp(-Math.sin(a), -1, 1) * .7, .06);
   }
 }
 /* ---- the menu ---- */
-function setField(n) { if (n === field) return; field = n; racerCount = n - 1; save('skidloop.field', n); drawField(); if (mode === 'title') fieldRacers(); else restart(); }
+function setField(n) { if (n === field) return; field = n; racerCount = n - 1; save('skidloop.field', n); drawField(); }
 function drawField() { document.querySelectorAll('[data-racers]').forEach(e => { e.innerHTML = FIELDS.map((n, i) => `<button data-n="${n}" aria-pressed="${n === field}"><i style="background:${['#5b5f6b', '#19d3e6', '#8ac926', '#ffc21a', '#ff5a1f', '#ff4f9a'][i]}"></i>${n === 1 ? 'Just me' : n}</button>`).join(''); }); }
 document.querySelectorAll('[data-racers]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setField(+b.dataset.n); }); drawField();

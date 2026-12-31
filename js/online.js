@@ -26,7 +26,7 @@ class Ghost {
   }
   label(name) {
     if (this.tag && name === this.name) return; this.name = name; if (this.tag) { this.tag.material.map.dispose(); this.tag.material.dispose(); this.root.remove(this.tag); }
-    const map = canvasTex(320, 80, (c, w, h) => { c.font = '800 40px "Barlow Condensed", sans-serif'; const tw = Math.min(w - 20, c.measureText(name).width + 44), x = (w - tw) / 2; c.fillStyle = this.color; c.beginPath(); c.roundRect(x, 8, tw, 60, 14); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, w / 2, 40, w - 40); });
+    const map = canvasTex(320, 80, (c, w, h) => { c.font = '800 40px "Barlow Condensed", sans-serif'; const tw = Math.min(w - 20, c.measureText(name).width + 44), x = (w - tw) / 2; c.fillStyle = this.color; c.beginPath(); c.roundRect(x, 8, tw, 60, 14); c.fill(); const h6 = parseInt(this.color.slice(1), 16); c.fillStyle = (h6 >> 16) * .3 + (h6 >> 8 & 255) * .59 + (h6 & 255) * .11 > 150 ? '#1b1920' : '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, w / 2, 40, w - 40); });
     this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false })); this.tag.scale.set(2.4, .6, 1); this.tag.position.y = 2.75; this.tag.renderOrder = 6; this.root.add(this.tag);
   }
   strip() { if (!this.m) return; const g = new Set(); this.m.root.traverse(o => { if (o.isMesh) g.add(o.geometry); if (o.isInstancedMesh) o.dispose(); }); g.forEach(q => q.dispose()); this.mats.forEach(q => q.dispose()); this.mats = []; this.wear?.dispose(); this.wing?.tex.dispose(); this.livery?.dispose(); this.m.flames.forEach(q => { q.userData.m.dispose(); q.userData.glow.material.dispose(); }); this.seat.clear(); this.m = null; }
@@ -70,7 +70,7 @@ function myState(now, wallAtt = att) {
 const dressed = () => outfit.body + outfit.main + outfit.accent + paints[vid].main + paints[vid].accent; let worn = dressed(), wornT = 0; const wearing = () => worn;                      // build, suit, trim, bodywork, bodywork trim: m#d62839#f4f1e8#ff6a1f#f4f1e8
 function netSend(now, force) {
   if (!net.room || (!force && now - net.sent < 50)) return; net.sent = now;
-  net.room.presence(mode === 'title' ? { s: null, v: vid, n: net.name, o: wearing() } : { s: myState(now), v: vid, n: net.name, o: wearing() }).catch(() => {});
+  net.room.presence(mode === 'title' ? { s: null, v: vid, n: net.name, o: wearing(), g: null, e: null } : { s: myState(now), v: vid, n: net.name, o: wearing(), ...raceNews() }).catch(() => {});
 }
 /* --- receiving --- */
 function netPeers({ joined, left, updated }) {
@@ -81,11 +81,12 @@ function netPeers({ joined, left, updated }) {
     const name = cleanName(q.n) || 'Driver'; if (q.n && !g.name) note(name + ' joined', g.color); if (q.n) g.label(name);
     const o = typeof q.o === 'string' && /^([mf])(#[0-9a-f]{6})(#[0-9a-f]{6})(?:(#[0-9a-f]{6})(#[0-9a-f]{6}))?$/i.exec(q.o), v = Object.hasOwn(VEHICLES, q.v) ? q.v : g.vehicle;
     if (v && (g.vehicle !== v || (o && o[0] !== g.worn))) { if (o) { g.worn = o[0]; g.paint = o[4] ? { main: o[4], accent: o[5] } : null; } g.build(v, o ? cleanLook({ body: o[1], main: o[2], accent: o[3] }) : undefined); }
-    if (q.s) g.take(q.s); else g.buf = [];
+    if (q.s) g.take(q.s); else g.buf = []; heardRace(g, q);
   }
   drawNet();
 }
 function netDraw(now, dt) {
+  if (mode === 'show') { for (const g of net.ghosts.values()) g.root.visible = false; return; }
   if (!net.ghosts.size) return;
   const list = [...net.ghosts.values()].map(g => { const b = g.buf.at(-1); return [g, b ? Math.hypot(b.x - k.x, b.z - k.z) : 1e9]; }).sort((a, b) => a[1] - b[1]); list.forEach(([g], i) => g.draw(now, dt, i < SHOWN));
 }
