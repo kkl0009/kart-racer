@@ -1,0 +1,43 @@
+'use strict';
+/* ---- shapes ---- */
+function hull(rows, pow = 3.4, seg = 28, fine = 16) {       // bodywork: squarish rings [z, half width, bottom, top, x] joined along z and capped
+  const C = new THREE.CatmullRomCurve3(rows.map(q => V(q[0], q[1], q[2]))), E = new THREE.CatmullRomCurve3(rows.map(q => V(q[3], q[4] || 0, 0))), pos = [], uv = [], idx = [], ring = [];
+  for (let j = 0; j <= fine; j++) { const a = C.getPoint(j / fine), b = E.getPoint(j / fine); ring.push([a.x, Math.max(.004, a.y), a.z, b.x, b.y]); }
+  ring.forEach(([z, w, y0, y1, x], j) => { for (let i = 0; i <= seg; i++) { const a = (i / seg - .5) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), k = 1 / (Math.abs(s) ** pow + Math.abs(c) ** pow) ** (1 / pow); pos.push(x + s * k * w, (y0 + y1) / 2 + c * k * (y1 - y0) / 2, z); uv.push(i / seg, j / fine); if (j && i) { const n = j * (seg + 1) + i; idx.push(n - seg - 2, n, n - seg - 1, n - seg - 2, n - 1, n); } } });
+  for (const j of [0, fine]) { const [z, , y0, y1, x] = ring[j], m = pos.length / 3; pos.push(x, (y0 + y1) / 2, z); uv.push(.5, j / fine); for (let i = 0; i <= seg; i++) { const q = (j * (seg + 1) + i) * 3; pos.push(pos[q], pos[q + 1], pos[q + 2]); uv.push(i / seg, j / fine); if (i) j ? idx.push(m, m + i, m + i + 1) : idx.push(m, m + i + 1, m + i); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+function slab(pts, w, x, bevel = .012) {                    // a panel cut to an outline [z, y], w thick, its middle at x
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth: Math.max(.002, w - bevel * 2), bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1 }); g.rotateY(-Math.PI / 2); g.translate(x + w / 2 - bevel, 0, 0);
+  const p = g.attributes.position, u = g.attributes.uv, zs = pts.map(q => q[0]), ys = pts.map(q => q[1]), z0 = Math.min(...zs), y0 = Math.min(...ys), dz = Math.max(...zs) - z0, dy = Math.max(...ys) - y0; for (let i = 0; i < p.count; i++) u.setXY(i, x > 0 ? 1 - (p.getZ(i) - z0) / dz : (p.getZ(i) - z0) / dz, (p.getY(i) - y0) / dy); return g;
+}
+const rod = (a, b, r, n = 8) => { const d = V(...b).sub(V(...a)), g = new THREE.CylinderGeometry(r, r, d.length(), n); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); return g; };
+const pipe = (pts, r, n = 26) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V(...p)), false, 'catmullrom', .3), n, r, 8);
+const coil = (a, b, R, turns) => { const A = V(...a), d = V(...b).sub(A), len = d.length(), q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()), p = []; for (let i = 0; i <= turns * 10; i++) { const t = i / (turns * 10), h = t * turns * Math.PI * 2; p.push(V(Math.cos(h) * R, t * len, Math.sin(h) * R).applyQuaternion(q).add(A)); } return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), turns * 12, .012, 5); };
+const mirror = f => [1, -1].flatMap(s => f(s)), each1 = (...g) => g.map(q => [q]);
+function fins(w, h, d, n, x, y, z) { return Array.from({ length: n }, (_, i) => [rbox(w, .016, d, .02), x, y + i * h / n, z]); }
+/* a knobbly tyre on a spoked rim. n = blocks round, rows = blocks across */
+function knobby(spin, L, r, w, n, rows, spokes = 5) {
+  const ring = new THREE.LatheGeometry([[r * .6, -w * .46], [r * .82, -w * .5], [r * .93, -w * .4], [r * .945, 0], [r * .93, w * .4], [r * .82, w * .5], [r * .6, w * .46]].map(a => new THREE.Vector2(...a)), 28); ring.rotateZ(Math.PI / 2); add(spin, ring, L.rubber);
+  const o = new THREE.InstancedMesh(new THREE.BoxGeometry(w / rows * .68, r * .11, r * .15), L.rubber, n * rows), m4 = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion(); for (let i = 0; i < n * rows; i++) { const k = i % rows - (rows - 1) / 2, a = ((i / rows | 0) + (i % rows % 2 ? .5 : 0)) / n * Math.PI * 2, edge = Math.abs(k) > (rows - 1) / 2 - .1; q.setFromEuler(e.set(a, 0, 0)); o.setMatrixAt(i, m4.compose(V(k * w / rows * .98, Math.cos(a) * r * (edge ? .925 : .955), Math.sin(a) * r * (edge ? .925 : .955)), q, V(1, 1, edge ? 1.25 : 1))); } o.castShadow = true; spin.add(o);
+  const T = (a, b, x) => [new THREE.TorusGeometry(a, b, 7, 30), x, 0, 0, 0, Math.PI / 2, 0], hubs = [[new THREE.CylinderGeometry(r * .17, r * .17, w * 1.0, 14), 0, 0, 0, 0, 0, Math.PI / 2]]; for (const s of [-1, 1]) { for (let i = 0; i < spokes; i++) { const a = i / spokes * Math.PI * 2; for (const k of [-.13, .13]) hubs.push([rod([s * w * .3, Math.cos(a) * r * .15, Math.sin(a) * r * .15], [s * w * .36, Math.cos(a + k) * r * .56, Math.sin(a + k) * r * .56], r * .035, 6)]); } } fuse(spin, L.steel, hubs);
+  fuse(spin, L.trim, [T(r * .585, r * .045, w * .44), T(r * .585, r * .045, -w * .44)]); fuse(spin, L.dark, [[new THREE.CylinderGeometry(r * .57, r * .57, w * .5, 26, 1, true), 0, 0, 0, 0, 0, Math.PI / 2], [new THREE.CylinderGeometry(r * .3, r * .3, w * .12, 20), 0, 0, 0, 0, 0, Math.PI / 2]]);
+  const bolts = []; for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; for (const s of [-1, 1]) bolts.push([new THREE.CylinderGeometry(r * .03, r * .03, .012, 6), s * w * .485, Math.cos(a) * r * .585, Math.sin(a) * r * .585, 0, 0, Math.PI / 2]); } fuse(spin, L.iron, bolts);
+}
+/* ---- exhaust fire: a jet that always faces the camera, white hot at the pipe, breaking into soft tongues ---- */
+const fireT = { value: 0 }, FIRE = { mini1: [0x58e6ff, 0x1c5cff], mini2: [0xffc04a, 0xff3a0c], mini3: [0xf0c4ff, 0x9a1cff], pad: [0xd8ff58, 0x22c948], trick: [0xff9be0, 0x9a2cff], nitro: [0xb8ecff, 0x4a3cff] };
+const softTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; mist(c.getContext('2d'), 32, 32, 32, '#ffffff', 1); return new THREE.CanvasTexture(c); })();
+function makeFire(size) {
+  const g = new THREE.Group(), m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { t: fireT, a: { value: new THREE.Color(0xffc04a) }, b: { value: new THREE.Color(0xff3a0c) }, k: { value: 1 }, jet: { value: 0 }, seed: { value: Math.random() * 90 } },
+    vertexShader: `varying vec2 v; void main() { v = uv; vec3 o = modelMatrix[3].xyz, ax = modelMatrix[1].xyz, p = o + ax * position.y, s = cross(normalize(ax), normalize(cameraPosition - p)); p += normalize(s + 1e-5) * position.x * length(modelMatrix[0].xyz); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+    fragmentShader: `varying vec2 v; uniform float t, k, jet, seed; uniform vec3 a, b;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
+      void main() { float y = v.y, x = (v.x - .5) * 2., T = t * 5.5 + seed; vec2 q = vec2(x * 1.7 + seed, y * 3.4 - T); float f = n(q) * .6 + n(q * 2.3 + 7.) * .28 + n(q * 4.7) * .12;
+        x += (f - .5) * 1.05 * y * (1. - jet * .5); float w = mix(.34, .62, smoothstep(0., .4, y)) * pow(max(0., 1. - y), .55) * mix(1., .72, jet); float d = abs(x) / max(w, .001), edge = 1. - smoothstep(.15, 1.05, d + (f - .5) * y * 1.1);
+        float tip = 1. - smoothstep(.45, 1., y + (f - .5) * .55), al = edge * tip * smoothstep(0., .03, y), core = (1. - smoothstep(0., .62, d + y * 1.05)); float ring = pow(max(0., cos(y * 40. - .6)), 5.) * (1. - smoothstep(.1, .62, y)) * (1. - smoothstep(.0, .5, d)) * jet;
+        vec3 c = mix(b, a, smoothstep(.2, .85, edge * (1.15 - y * .7))); c = mix(c, vec3(1.), clamp(core * 1.15 + ring, 0., 1.)); gl_FragColor = vec4(c * al * (1.35 + core * 1.3 + ring) * k, al * .7 * k); }` }); m.userData.fire = true;
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(.62 * size, 1.55 * size, 1, 10).translate(0, .775 * size, 0), m); p.renderOrder = 4; p.frustumCulled = false; g.add(p);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .55, fog: false })); glow.scale.setScalar(.75 * size); glow.position.y = .1; glow.renderOrder = 5; g.add(glow); g.visible = false; g.userData.m = m; g.userData.glow = glow; return g;
+}
+const fireAt = (body, x, y, z, tilt, size = 1) => { const f = makeFire(size); f.position.set(x, y, z); f.rotation.x = tilt; body.add(f); return f; };

@@ -1,0 +1,11 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const fetchSound = async path => { const r = await fetch(asset(path)); if (!r.ok) throw new Error(path); return r.arrayBuffer(); };
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const DEG = Math.PI / 180;
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
