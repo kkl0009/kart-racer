@@ -88,6 +88,7 @@ function draw(al, now, dt) {
     cam.position.set(cx, cy, czz); cam.lookAt(ax, ay, az);
     cam.fov = lerp(CA.fov, camS.fov, al) * (cam.aspect < 1 ? 1.25 : 1) * (1 - fell * .3 * smooth(k.outT / 80));
   }
+  if (mode !== 'title') shakeCam();
   cam.updateProjectionMatrix();
   drawBottles(now * .001);
   crowd.forEach((o, i) => { o.position.y = Math.max(0, Math.sin(now * .0085 + i * 1.7)) * (.1 + i % 3 * .07); });

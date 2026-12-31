@@ -26,6 +26,13 @@ const aim = (p, v, tc = .05) => { if (p.was !== undefined && Math.abs(p.was - v)
 const VOL = { fx: load('skidloop.vol.fx', 70) }, curve = v => (v / 100) ** 1.6, fxLevel = () => curve(VOL.fx) * FX_TOP, FX_TOP = .75, MUSIC_TOP = .95;
 function loopOf(id, out) { const [at, len] = BANK[id], s = ac.createBufferSource(), g = ac.createGain(); s.buffer = motor.buf; s.loop = true; s.loopStart = at; s.loopEnd = at + len; g.gain.value = 0; s.connect(g); g.connect(out); s.start(0, at + Math.random() * len * .9); return { s, g }; }
 function shot(id, vol = .5, rate = 1, when = 0) { if (!motor.buf || !(vol > .005)) return false; const [at, len] = BANK[id], s = ac.createBufferSource(), g = ac.createGain(), n = ac.currentTime + when; s.buffer = motor.buf; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(fx); s.start(n, at, len); return true; }
+/* Kicks, falls and the riders' voices live in a file of their own: [start, length] in seconds. f = women, m = men */
+const HITS_AT = { smack0: [0.096, 0.428], smack1: [0.596, 0.428], smack2: [1.096, 0.428], thud0: [1.596, 0.508], thud1: [2.176, 0.508], swing: [2.756, 0.308], f1: [3.136, 0.4529], f2: [3.6609, 0.4693], f3: [4.2022, 0.4527], f4: [4.7269, 0.2495], f5: [5.0484, 0.3771], m1: [5.4975, 0.3511], m2: [5.9206, 0.3861], m3: [6.3787, 0.1986], m4: [6.6493, 0.3501] };
+let hitBuf = null; const saidLast = {};
+async function loadHits() { try { hitBuf = await ac.decodeAudioData(await fetchSound('sounds/hits.mp3')); } catch {} }
+function hitShot(id, vol = 1, rate = 1, when = 0, pan = 0) { if (quiet || !ac || ac.state !== 'running' || !hitBuf || !(vol > .01)) return; const [at, len] = HITS_AT[id], s = ac.createBufferSource(), g = ac.createGain(), p = ac.createStereoPanner?.(), n = ac.currentTime + when; s.buffer = hitBuf; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); if (p) { p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(fx); } else g.connect(fx); s.start(n, at, len); }
+/* a grunt from someone: never the same recording twice running. pitch belongs to the rider */
+function grunt(body, vol, pitch = 1, when = 0, pan = 0) { const l = body === 'f' ? ['f1', 'f2', 'f3', 'f4', 'f5'] : ['m1', 'm2', 'm3', 'm4'], r = l.filter(q => q !== saidLast[body]), id = r[Math.random() * r.length | 0]; saidLast[body] = id; hitShot(id, vol, pitch * (.97 + Math.random() * .06), when, pan); return id; }
 async function loadBank() {
   try {  motor.buf = await ac.decodeAudioData(await fetchSound('sounds/effects.mp3')); }
   catch { return; }                                        // no engine note then, but the game still plays
@@ -65,7 +72,7 @@ function wakeAudio() {
     const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ac.noise = b; const n = ac.createBufferSource(); n.buffer = b; n.loop = true; n.start();
     const wf = ac.createBiquadFilter(); wet = ac.createGain(); wf.type = 'highpass'; wf.frequency.value = 2200; wet.gain.value = 0; n.connect(wf); wf.connect(wet); wet.connect(fx);
     const jf = ac.createBiquadFilter(); jetG = ac.createGain(); jf.type = 'bandpass'; jf.frequency.value = 2600; jf.Q.value = .6; jetG.gain.value = 0; n.connect(jf); jf.connect(jetG); jetG.connect(fx);
-    loadBank(); startMusic();
+    loadBank(); loadHits(); startMusic();
   } catch { ac = null; }
 }
 function tone(f0, f1, t, type = 'sine', vol = .2, when = 0) { const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + when; o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(f1, n + t); g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t); o.connect(g); g.connect(fx); o.start(n); o.stop(n + t); }
@@ -85,8 +92,6 @@ function sfx(n, v = 1) {
   if (n === 'boost') { hiss(500, 2600, clamp(v / 60, .35, 1.3), .55); tone(110, 240, .3, 'sawtooth', .12); }
   if (n === 'tier') { const f = [0, 740, 990, 1240][v] || 740; tone(f, f * 1.01, .09, 'square', .07); tone(f * 1.5, f * 1.51, .14, 'square', .07, .07); }
   if (n === 'lip') { hiss(260, 1700, .32, .5); shot('susp', .3, 1.35); }
-  if (n === 'swing') hiss(500, 1500, .16, .4);
-  if (n === 'boot') { shot('knock', .95 * v, .72); shot('susp', .6 * v, .8); tone(150, 55, .16, 'triangle', .3 * v); }
   if (n === 'gust') hiss(350, 1300, .4, .35);
   if (n === 'trick') { const v2 = 1 + (Math.min(v, 4) - 1) * .19; tone(520 * v2, 1040 * v2, .16, 'triangle', .2); tone(780 * v2, 1560 * v2, .18, 'triangle', .14, .08); }
   if (n === 'hit') { shot('knock', .75 * clamp(v, .35, 1), .9 + Math.random() * .2); shot('susp', .4 * clamp(v, .35, 1), 1.2); if (v > .45) shot('scrape', .22 * v, 1.1, .04); }

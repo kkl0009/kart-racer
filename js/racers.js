@@ -8,13 +8,13 @@
    Nobody is perfect: each misjudges a few hazards every lap.
    They only race on the test loop, and sit out while others are in your room.
    ================================================================ */
-const CREW = [      // skill = share of top speed, nerve = how much they fancy ramps, walls and big tricks
-  { name: 'Moxie', v: 'pit', skill: .985, nerve: .9, body: 'f', suit: ['#ff4f9a', '#262b2e'], paint: ['#8ac926', '#262b2e'] },
-  { name: 'Brick', v: 'quad', skill: .975, nerve: .55, body: 'm', suit: ['#262b2e', '#f7b801'], paint: ['#d62839', '#262b2e'] },
-  { name: 'Juno', v: 'bike', skill: .99, nerve: .75, body: 'f', suit: ['#1f6fff', '#f4f1e8'], paint: ['#1f6fff', '#f7b801'] },
-  { name: 'Dizzy', v: 'trike', skill: .97, nerve: 1, body: 'm', suit: ['#8ac926', '#6a3df0'], paint: ['#6a3df0', '#8ac926'] },
-  { name: 'Tank', v: 'buggy', skill: .985, nerve: .5, body: 'm', suit: ['#f4f1e8', '#d62839'], paint: ['#ff6a1f', '#262b2e'] },
-  { name: 'Pixel', v: 'kart', skill: .98, nerve: .65, body: 'f', suit: ['#14a3a8', '#f4f1e8'], paint: ['#14a3a8', '#ff4f9a'] },
+const CREW = [      // skill = share of top speed, nerve = how much they fancy ramps, walls and big tricks, voice = how high they grunt
+  { name: 'Moxie', voice: 1.07, v: 'pit', skill: .985, nerve: .9, body: 'f', suit: ['#ff4f9a', '#262b2e'], paint: ['#8ac926', '#262b2e'] },
+  { name: 'Brick', voice: 0.9, v: 'quad', skill: .975, nerve: .55, body: 'm', suit: ['#262b2e', '#f7b801'], paint: ['#d62839', '#262b2e'] },
+  { name: 'Juno', voice: 0.98, v: 'bike', skill: .99, nerve: .75, body: 'f', suit: ['#1f6fff', '#f4f1e8'], paint: ['#1f6fff', '#f7b801'] },
+  { name: 'Dizzy', voice: 1.06, v: 'trike', skill: .97, nerve: 1, body: 'm', suit: ['#8ac926', '#6a3df0'], paint: ['#6a3df0', '#8ac926'] },
+  { name: 'Tank', voice: 0.85, v: 'buggy', skill: .985, nerve: .5, body: 'm', suit: ['#f4f1e8', '#d62839'], paint: ['#ff6a1f', '#262b2e'] },
+  { name: 'Pixel', voice: 1.03, v: 'kart', skill: .98, nerve: .65, body: 'f', suit: ['#14a3a8', '#f4f1e8'], paint: ['#14a3a8', '#ff4f9a'] },
 ];
 let racers = [], racerCount = load('skidloop.racers', coarse ? 3 : 6), myProg = 0, myWas = 0; if (![0, 3, 6].includes(racerCount)) racerCount = 3;
 const rnd = (a, b) => a + Math.random() * (b - a), ahead = d => ((d % N) + N * 1.5) % N - N / 2;      // ahead: a distance round the loop, as + in front or - behind

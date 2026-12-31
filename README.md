@@ -6,7 +6,7 @@ Open `index.html` through a web address (GitHub Pages works). Everything below h
 - `css/`, `fonts/` – how it looks
 - `js/` – the game itself, one file per part (see below)
 - `songs/` – one MP3 per song, downloaded only when it is played
-- `sounds/` – engines, tyres and impacts
+- `sounds/` – `effects.mp3`: engines, tyres and impacts. `hits.mp3`: kicks, falls and grunts. Voices by alex36917 and AderuMoro (freesound.org, CC BY 4.0, edited), Reitanna, Legnalegna55 and micahlg (CC0), via CC-Sounds
 
 ## Updating
 
