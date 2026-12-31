@@ -9,7 +9,7 @@ function drawPick() { document.querySelectorAll('[data-haz]').forEach(e => { e.i
   document.querySelectorAll('[data-wx]').forEach(e => { e.innerHTML = dots(Object.entries(WEATHER).map(([id, q]) => [id, q.name, q.dot]), wx); });
   document.querySelectorAll('[data-tod]').forEach(e => { e.innerHTML = dots([...Object.entries(TIMES).map(([id, q]) => [id, q.name, q.dot]), ['moving', 'Moving', 'linear-gradient(90deg,#ffb98a,#6fbad6 35%,#ff7a45 65%,#1c2a55)']], tod); });
   document.querySelectorAll('[data-roads]').forEach(e => { e.innerHTML = [['mixed', 'Mixed', 'conic-gradient(#5b5f6b 0 17%,#8db53c 0 33%,#e3bd78 0 50%,#6b4527 0 67%,#fff 0 83%,#9fdcf0 0)'], ...Object.entries(SURF).map(([id, q]) => [id, q.name, q.dot])].map(([id, n, c]) => `<button data-r="${id}" aria-pressed="${id === road}"><i style="background:${c}"></i>${n}</button>`).join(''); });
-  document.querySelectorAll('[data-pick]').forEach(e => { e.innerHTML = Object.entries(VEHICLES).map(([id, v]) => `<button data-v="${id}" aria-pressed="${id === vid}"><b>${v.name}</b>${v.about}</button>`).join(''); }); $('tname').textContent = VH.name + ' tuning'; }
+  document.querySelectorAll('[data-pick]').forEach(e => { e.innerHTML = Object.entries(VEHICLES).map(([id, v]) => `<button data-v="${id}" aria-pressed="${id === vid}"><b>${v.name}</b>${v.about}</button>`).join(''); }); $('tname').textContent = VH.name + ' tuning'; if (typeof drawRules === 'function') drawRules(); }
 document.querySelectorAll('[data-pick]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setVehicle(b.dataset.v); });
 document.querySelectorAll('[data-roads]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setRoad(b.dataset.r); });
 document.querySelectorAll('[data-haz]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setHaz(b.dataset.h); });
@@ -53,7 +53,7 @@ const drawLook = () => { $('look2003').textContent = 'Low-res console picture: '
 const drawFlash = () => { $('flash').textContent = 'Lightning flashes: ' + (flashOn ? 'on' : 'off'); }; $('flash').onclick = () => { flashOn = !flashOn; save('skidloop.flash', flashOn); drawFlash(); }; drawFlash();
 $('mute').onclick = toggleMute; $('mute').textContent = 'Sound: ' + (muted ? 'off' : 'on');
 $('full').onclick = () => { const p = document.documentElement.requestFullscreen?.(); if (!p) $('full').textContent = 'Not available here'; p?.then(() => touchOn && screen.orientation?.lock?.('landscape')).catch(() => { if (!document.fullscreenElement) $('full').textContent = 'Not available here'; }); };
-function toggleTune() { $('tune').hidden = !$('tune').hidden; $('dial').style.right = $('tune').hidden ? '' : '376px'; $('hints').style.visibility = $('tune').hidden ? '' : 'hidden'; }
+function toggleTune() { if (inHeat()) return; $('tune').hidden = !$('tune').hidden; $('dial').style.right = $('tune').hidden ? '' : '376px'; $('hints').style.visibility = $('tune').hidden ? '' : 'hidden'; }
 $('opentune').onclick = () => { capture = null; if ($('tune').hidden) toggleTune(); if (!touchOn) setMode(resumeTo); };
 $('recover').onclick = () => { capture = null; recover(); setMode(resumeTo); }; $('tclose').onclick = () => { toggleTune(); $('tclose').blur(); };
 const shown = (v, st) => String(+v.toFixed(st < .01 ? 3 : st < 1 ? 2 : 0));

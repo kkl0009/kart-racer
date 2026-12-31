@@ -14,6 +14,9 @@ const cleanName = q => (typeof q === 'string' ? q : '').replace(/[^\p{L}\p{N} ._
 const hue = peer => { let h = 7; for (const c of String(peer)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return GHOST_COLORS[h % GHOST_COLORS.length]; };
 const net = { api: null, state: 'connecting', why: '', room: null, code: '', name: cleanName(load('skidloop.name', '')) || 'Driver ' + (10 + Math.floor(Math.random() * 90)), up: false, ghosts: new Map(), sent: 0, open: [], offs: [], me: '' };
 
+/* the host is whoever holds the room. Alone, that is you */
+const hostId = () => !net.room ? '' : net.api?.direct ? net.room.id : [net.me, ...net.ghosts.keys()].sort()[0], boss = () => !net.room || (net.api?.direct ? !!net.room.host : hostId() === net.me), hostName = () => net.ghosts.get(hostId())?.name || 'The host', roomCount = () => net.room ? 1 + net.ghosts.size : 1;
+
 /* --- a ghost: its own copy of a vehicle, see-through and tinted --- */
 class Ghost {
   constructor(peer, solid) { this.peer = peer; this.solid = solid; this.color = hue(peer); this.name = ''; this.buf = []; this.offset = null; this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.lean = new THREE.Group(); this.lift = new THREE.Group(); this.seat = new THREE.Group(); this.root.add(this.tilt); this.tilt.add(this.lean); this.lean.add(this.lift); this.lift.add(this.seat); this.root.visible = false; this.mats = []; this.spin = 0; this.alpha = 0; scene.add(this.root); }
@@ -29,20 +32,22 @@ class Ghost {
     const map = canvasTex(320, 80, (c, w, h) => { c.font = '800 40px "Barlow Condensed", sans-serif'; const tw = Math.min(w - 20, c.measureText(name).width + 44), x = (w - tw) / 2; c.fillStyle = this.color; c.beginPath(); c.roundRect(x, 8, tw, 60, 14); c.fill(); const h6 = parseInt(this.color.slice(1), 16); c.fillStyle = (h6 >> 16) * .3 + (h6 >> 8 & 255) * .59 + (h6 & 255) * .11 > 150 ? '#1b1920' : '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, w / 2, 40, w - 40); });
     this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false })); this.tag.scale.set(2.4, .6, 1); this.tag.position.y = 2.75; this.tag.renderOrder = 6; this.root.add(this.tag);
   }
-  strip() { if (!this.m) return; const g = new Set(); this.m.root.traverse(o => { if (o.isMesh) g.add(o.geometry); if (o.isInstancedMesh) o.dispose(); }); g.forEach(q => q.dispose()); this.mats.forEach(q => q.dispose()); this.mats = []; this.wear?.dispose(); this.wing?.tex.dispose(); this.livery?.dispose(); this.m.flames.forEach(q => { q.userData.m.dispose(); q.userData.glow.material.dispose(); }); this.seat.clear(); this.m = null; }
+  strip() { if (!this.m) return; seatRider(this.m); const g = new Set(); this.m.root.traverse(o => { if (o.isMesh) g.add(o.geometry); if (o.isInstancedMesh) o.dispose(); }); g.forEach(q => q.dispose()); this.mats.forEach(q => q.dispose()); this.mats = []; this.wear?.dispose(); this.wing?.tex.dispose(); this.livery?.dispose(); this.m.flames.forEach(q => { q.userData.m.dispose(); q.userData.glow.material.dispose(); }); this.seat.clear(); this.m = null; }
   drop() { this.strip(); if (this.tag) { this.tag.material.map.dispose(); this.tag.material.dispose(); } scene.remove(this.root); }
   take(d) {                                                // one state from the network
     if (!d || typeof d !== 'object' || !Array.isArray(d.n) || d.n.length !== NUMS.length || !d.n.every(Number.isFinite) || !Number.isFinite(d.t) || Math.abs(d.n[0]) > 900 || Math.abs(d.n[2]) > 900 || Math.abs(d.n[1]) > 90) return;
     const last = this.buf.at(-1); if (last && d.t <= last.t) return;
     const q = { t: d.t, k: Number(d.k) || 0, d: clamp(Number(d.d) || 0, -1, 1), tr: typeof d.r === 'string' ? d.r.slice(0, 12) : '' }; NUMS.forEach((n, i) => q[n] = d.n[i]);
+    if (Array.isArray(d.w) && d.w.length === 9 && d.w.every(Number.isFinite)) { const [x, y, z, yaw, ang, t, sd, tip, up] = d.w, o = last?.down || { x, y, z, yaw, ang, tip }; q.down = { x, y, z, yaw, ang, t, sd: sd < 0 ? -1 : 1, tip, up: clamp(up, 0, 1), px: o.x, py: o.y, pz: o.z, pyaw: o.yaw, pang: o.ang, ptip: o.tip }; }      // knocked off: where the rider is
     const off = performance.now() - d.t, want = last && this.offset !== null ? clamp(off - this.offset + d.t - last.t + 35, LAG, 480) : LAG; this.lag = this.lag === undefined ? LAG : want > this.lag ? this.lag + (want - this.lag) * .25 : this.lag + (want - this.lag) * .01; this.offset = this.offset === null || Math.abs(off - this.offset) > 1500 ? off : off < this.offset ? off : this.offset + (off - this.offset) * .02;      // follow the fastest deliveries
     this.buf.push(q); if (this.buf.length > 40) this.buf.shift(); this.seen = performance.now();
   }
-  draw(now, dt, show) {
-    const b = this.buf; if (!b.length || !this.m || !show) { this.root.visible = false; return; }
+  draw(now, dt, show) { const s = this.m && show ? this.sample(now) : null; if (!s) { this.root.visible = false; if (this.m) seatRider(this.m); return; } this.show(s.v, s.near, now, dt); }
+  sample(now) {                                              // where they are at this instant, from the states either side of it
+    const b = this.buf; if (!b.length) return null;
     const t = now - this.offset - (this.lag || LAG); while (b.length > 2 && b[1].t <= t) b.shift();
     const a = b[0], c = b[1] || a, jump = Math.hypot(c.x - a.x, c.z - a.z) > 14; let u = c === a ? 0 : (t - a.t) / (c.t - a.t); u = jump ? (u >= 1 ? 1 : 0) : clamp(u, 0, 1 + Math.min(4, 180 / Math.max(1, c.t - a.t)));      // coast briefly if the next one is late
-    const v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(c.yaw - a.yaw) * u : lerp(a[n], c[n], u); const near = u < .5 ? a : c; if (a.tr.split(':', 2).join() !== c.tr.split(':', 2).join() || c.p < a.p) v.p = near.p; this.show(v, near, now, dt);
+    const v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(c.yaw - a.yaw) * u : lerp(a[n], c[n], u); const near = u < .5 ? a : c; if (a.tr.split(':', 2).join() !== c.tr.split(':', 2).join() || c.p < a.p) v.p = near.p; return { v, near: c.down ? { ...c, al: clamp(u, 0, 1) } : near.down ? c : near };
   }
   show(v, near, now, dt) {                                   // v = where it is this instant, near = the state it is closest to
     const m = this.m, boost = near.k & 2, slew = (n, on, r) => this[n] = (this[n] || 0) + ((on ? 1 : 0) - (this[n] || 0)) * Math.min(1, dt * r);
@@ -64,13 +69,13 @@ class Ghost {
 const r3 = v => Math.round(v * 1000) / 1000;
 function myState(now, wallAtt = att) {
   const A0 = actNow(0), T = k.trick, spin = k.spin ? (k.oiled ? k.spin / P.oilT * Math.PI * 4 : k.spin * .22) : 0;
-  return { t: Math.round(now), k: (k.grounded ? 1 : 0) | (boostKind() === 'mini3' ? 16 : 0) | (boostKind() ? 2 : 0) | (k.boost.nitro > 0 ? 8 : 0) | (mode === 'pause' ? 4 : 0), d: k.drift, r: T ? (T.gl ? 'g' : '') + (T.id ? T.g : 'F') + ':' + T.dir : A0 ? A0.id + (A0.aim == null ? '' : ':' + A0.aim) : k.cheer ? 'C:' + k.cheer.kind : '',
+  return { t: Math.round(now), k: (k.grounded ? 1 : 0) | (boostKind() === 'mini3' ? 16 : 0) | (boostKind() ? 2 : 0) | (k.boost.nitro > 0 ? 8 : 0) | (mode === 'pause' ? 4 : 0) | (k.out || k.glide || k.pipe || k.gone || k.safe2 > 0 ? 32 : 0), ...(k.down ? { w: pack(k.down) } : {}), d: k.drift, r: T ? (T.gl ? 'g' : '') + (T.id ? T.g : 'F') + ':' + T.dir : A0 ? A0.id + (A0.aim == null ? '' : ':' + A0.aim) : k.cheer ? 'C:' + k.cheer.kind : '',
     n: [k.x, k.y - (k.grounded ? k.sink : 0), k.z, wallAtt ? wallAtt.yaw : wrap(k.yaw + spin), wallAtt ? wallAtt.pitch : k.pitch, wallAtt ? wallAtt.roll : k.roll, k.vis, k.lean, k.wrot, k.open, k.speed, k.susp, T ? T.t / T.dur : A0 ? A0.u : k.cheer ? k.cheer.t / k.cheer.dur : 0].map(r3) };
 }
 const dressed = () => outfit.body + outfit.main + outfit.accent + paints[vid].main + paints[vid].accent; let worn = dressed(), wornT = 0; const wearing = () => worn;                      // build, suit, trim, bodywork, bodywork trim: m#d62839#f4f1e8#ff6a1f#f4f1e8
 function netSend(now, force) {
   if (!net.room || (!force && now - net.sent < 50)) return; net.sent = now;
-  net.room.presence(mode === 'title' ? { s: null, v: vid, n: net.name, o: wearing(), g: null, e: null } : { s: myState(now), v: vid, n: net.name, o: wearing(), ...raceNews() }).catch(() => {});
+  net.room.presence(mode === 'title' ? { s: null, v: vid, n: net.name, o: wearing(), g: null, e: null, h: null, w: boss() ? hostRules().w : null } : { s: myState(now), v: vid, n: net.name, o: wearing(), ...raceNews(), w: boss() ? hostRules().w : null }).catch(() => {});
 }
 /* --- receiving --- */
 function netPeers({ joined, left, updated }) {
@@ -81,7 +86,7 @@ function netPeers({ joined, left, updated }) {
     const name = cleanName(q.n) || 'Driver'; if (q.n && !g.name) note(name + ' joined', g.color); if (q.n) g.label(name);
     const o = typeof q.o === 'string' && /^([mf])(#[0-9a-f]{6})(#[0-9a-f]{6})(?:(#[0-9a-f]{6})(#[0-9a-f]{6}))?$/i.exec(q.o), v = Object.hasOwn(VEHICLES, q.v) ? q.v : g.vehicle;
     if (v && (g.vehicle !== v || (o && o[0] !== g.worn))) { if (o) { g.worn = o[0]; g.paint = o[4] ? { main: o[4], accent: o[5] } : null; } g.build(v, o ? cleanLook({ body: o[1], main: o[2], accent: o[3] }) : undefined); }
-    if (q.s) g.take(q.s); else g.buf = []; heardRace(g, q);
+    if (q.s) g.take(q.s); else g.buf = []; hearRules(g, q.w, q.g); heardRace(g, q); hearBoot(g, q.h);
   }
   drawNet();
 }
@@ -98,14 +103,14 @@ async function netJoin(code) {
   if (code === net.code) return; net.busy = true; net.why = ''; netLeave(true); drawNet(true);
   try {
     const room = await net.api.join('skid-' + code.toLowerCase()); net.room = room; net.code = code; net.sent = 0;
-    net.offs = [room.onPeers(netPeers, e => netLost(e))]; net.api.presence({ room: code }).catch(() => {}); netSend(performance.now(), true); try { history.replaceState(null, '', '#room-' + code.toLowerCase()); } catch {}
+    net.offs = [room.onPeers(netPeers, e => netLost(e))]; room.extra = botNews; room.onExtra = hearBots; net.api.presence({ room: code }).catch(() => {}); netSend(performance.now(), true); try { history.replaceState(null, '', '#room-' + code.toLowerCase()); } catch {}
   } catch (e) { net.why = e?.code === 'blocked' ? 'Found the room, but could not get through to it. ' + (e.report || '') + ' If you are on the same Wi-Fi as the room\'s owner, let someone on mobile data create the room instead, or join it first and then try again.' : e?.code === 'limit_reached' ? 'That room cannot take anyone else right now. Try again in a moment.' : e?.code === 'not_permitted' || e?.code === 'not_granted' ? 'Your account cannot use rooms on this page.' : 'Could not join. Check your connection and try again.'; }
   net.busy = false; drawNet(true);
 }
 function netLost(e) { netLeave(true); net.why = e?.code === 'limit_reached' ? 'That room is full.' : 'The room was disconnected.' + (e?.code === 'upstream_error' ? ' You can join it again.' : ''); drawNet(true); }
 function netLeave(silent) {
   if (net.room) { net.offs.forEach(q => q()); net.room.leave().catch(() => {}); net.api?.presence({ room: null }).catch(() => {}); }
-  net.room = null; net.code = ''; net.ghosts.forEach(g => g.drop()); net.ghosts.clear(); if (!silent) { net.why = ''; try { history.replaceState(null, '', location.pathname + location.search); } catch {} drawNet(true); }
+  const had = !!net.room; net.room = null; net.code = ''; net.ghosts.forEach(g => g.drop()); net.ghosts.clear(); if (had) { dropRules(); drawField(); } if (!silent) { net.why = ''; try { history.replaceState(null, '', location.pathname + location.search); } catch {} drawNet(true); }
 }
 function netLobby() {                                       // rooms other people on this page are in
   const n = new Map(); for (const p of net.api.peers()) { const c = p.presence?.room; if (!p.sameTab && typeof c === 'string' && CODE.test(c)) n.set(c, (n.get(c) || 0) + 1); }
@@ -147,7 +152,7 @@ class DirectRoom {
       const limit = setTimeout(() => end('blocked'), 35000);
       const wire = c => {
         c.on('open', () => { if (open) return c.close(); this.host = false; this.link = c; this.heard = Date.now(); this.run(); end('ok'); if (c === direct) this.help(); });
-        c.on('data', m => { if (this.link !== c) return; this.heard = Date.now(); if (m?.full) { this.full = true; return this.lost(); } if (m?.u && typeof m.u === 'object') for (const p of Object.keys(m.u).slice(0, ROOM_MAX + 1)) this.put(p, m.u[p]); if (Array.isArray(m?.x)) m.x.forEach(p => this.gone(p)); if (m?.u || m?.x) for (const b of this.helped.values()) if (b.open && !(b.dataChannel?.bufferedAmount > 65536)) b.send(m); });
+        c.on('data', m => { if (this.link !== c) return; this.heard = Date.now(); if (m?.b) this.onExtra?.(m.b); if (m?.full) { this.full = true; return this.lost(); } if (m?.u && typeof m.u === 'object') for (const p of Object.keys(m.u).slice(0, ROOM_MAX + 1)) this.put(p, m.u[p]); if (Array.isArray(m?.x)) m.x.forEach(p => this.gone(p)); if (m?.u || m?.x) for (const b of this.helped.values()) if (b.open && !(b.dataChannel?.bufferedAmount > 65536)) b.send(m); });
         c.on('close', () => { if (this.link === c) this.lost(); });
       };
       const ask = () => { if (open || !this.alive || asked++ > 3) return; for (let i = 1; i <= HELPERS; i++) { const c = this.peer.connect(`${this.id}-via${i}`, { serialization: 'json', reliable: false }); if (c) { c.friend = true; friends.push(c); wire(c); } } setTimeout(ask, 8000); };
@@ -189,8 +194,8 @@ class DirectRoom {
       const now = Date.now(), quiet = now - this.beat > 1000;
       if (this.host) {
         for (const c of [...this.conns.values()]) if (now - c.heard > 9000) { c.close(); this.unlink(c); }
-        if (!this.dirty.size && !this.fresh && !quiet) return; const u = {}; if (this.fresh || quiet) u[this.peer.id] = this.mine; for (const q of this.dirty) if (this.states.has(q)) u[q] = this.states.get(q); this.dirty.clear();
-        for (const c of this.conns.values()) if (c.open && !(c.dataChannel?.bufferedAmount > 65536)) c.send({ u });
+        const b = this.extra?.(); if (!this.dirty.size && !this.fresh && !quiet && !b) return; const u = {}; if (this.fresh || quiet) u[this.peer.id] = this.mine; for (const q of this.dirty) if (this.states.has(q)) u[q] = this.states.get(q); this.dirty.clear();
+        for (const c of this.conns.values()) if (c.open && !(c.dataChannel?.bufferedAmount > 65536)) c.send(b ? { u, b } : { u });
       } else { for (const c of [...this.helped.values()]) if (now - c.heard > 9000) c.close(); if (now - this.heard > 9000) return this.lost(); if (!this.fresh && !quiet) return; if (this.link?.open && !(this.link.dataChannel?.bufferedAmount > 65536)) this.link.send({ s: this.mine }); }
       this.fresh = false; this.beat = now;
     }, 50);
@@ -226,8 +231,8 @@ addEventListener('hashchange', () => { const m = /^#room-([a-z0-9]{4})$/i.exec(l
 const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const q in props) q === 'style' ? e.style.cssText = props[q] : e[q] = props[q]; e.append(...kids); return e; };
 let netKey = '';
 function drawNet(force) {
-  const people = [...net.ghosts.values()].filter(g => g.name).map(g => [g.name, g.color, VEHICLES[g.vehicle]?.name || '', g.buf.length > 0]);
-  const key = JSON.stringify([net.state, net.up, net.code, net.why, net.busy, net.open, people, net.me, net.room?.host && net.room.relay?.reached(), !!net.room?.link?.friend]); if (!force && key === netKey) return; netKey = key;
+  const people = [...net.ghosts.values()].filter(g => g.name).map(g => [g.name + (g.peer === hostId() ? ' (host)' : ''), g.color, VEHICLES[g.vehicle]?.name || '', g.buf.length > 0]);
+  const key = JSON.stringify([net.state, net.up, net.code, net.why, net.busy, net.open, people, boss(), net.me, net.room?.host && net.room.relay?.reached(), !!net.room?.link?.friend]); if (!force && key === netKey) return; if (key !== netKey) { drawField(); drawRaceMenu(); drawRules(); } netKey = key;
   $('netline').textContent = net.code ? `Room ${net.code}, ${people.length + 1} here` : '';
   if (!force && document.activeElement?.closest?.('[data-net]')) return;                 // don't redraw under someone who is typing
   document.querySelectorAll('[data-net]').forEach((box, i) => {
@@ -238,7 +243,7 @@ function drawNet(force) {
       const name = el('input', { id: 'net-name-' + i, value: net.name, maxLength: 14, autocomplete: 'off', spellcheck: false }); name.onchange = () => { net.name = cleanName(name.value) || net.name; name.value = net.name; save('skidloop.name', net.name); netSend(performance.now(), true); }; name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
       const nameRow = el('label', {}, 'Your name', name);
       if (net.code) {
-        kids.push(el('div', { className: 'code', textContent: net.code }), el('p', { textContent: net.up ? 'Others can join with this code. Everyone else is a ghost, so nobody can bump into you. Road, hazard and weather choices are your own: each player sees their own.' + (net.room?.link?.relay ? ' You are connected through a relay, so others may look slightly behind.' : net.room?.link?.friend ? ' You are connected through another player in the room.' : '') : 'Reconnecting…' }));
+        kids.push(el('div', { className: 'code', textContent: net.code }), el('p', { textContent: net.up ? 'Others can join with this code. Friends are ghosts, so they cannot bump into you. ' + (boss() ? 'You are the host: you pick the track settings and start the races.' : hostName() + ' is the host, and picks the track settings and starts the races.') + (net.room?.link?.relay ? ' You are connected through a relay, so others may look slightly behind.' : net.room?.link?.friend ? ' You are connected through another player in the room.' : '') : 'Reconnecting…' }));
         const list = el('ul', {}, el('li', {}, el('i', { style: 'background:#ff6a2b' }), net.name + ' (you)')); for (const [n, c, v, driving] of people) list.append(el('li', {}, el('i', { style: 'background:' + c }), `${n}, ${driving ? v : 'in the menu'}`)); kids.push(list);
         if (net.api.direct && /^https?:/.test(location.protocol)) { const b = el('button', { textContent: 'Copy invite link', style: 'width:100%;margin-bottom:12px;background:var(--acid)' }); b.onclick = async () => { try { await navigator.clipboard.writeText(roomLink()); b.textContent = 'Copied. Send it to your friends'; } catch { b.textContent = roomLink(); } }; kids.push(b); }
         kids.push(nameRow);

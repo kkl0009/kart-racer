@@ -6,7 +6,8 @@
    think(). They look down the road, pick a lane, steer at a point ahead,
    drift the long corners and do tricks when there is air for one.
    Nobody is perfect: each misjudges a few hazards every lap.
-   They only race on the test loop, and sit out while others are in your room.
+   In a room they are driven on the host's page, and everyone else sees a
+   stand-in (host.js).
    ================================================================ */
 const CREW = [      // skill = share of top speed, nerve = how much they fancy ramps, walls and big tricks, voice = how high they grunt
   { name: 'Moxie', voice: 1.07, v: 'pit', skill: .985, nerve: .9, body: 'f', suit: ['#ff4f9a', '#262b2e'], paint: ['#8ac926', '#262b2e'] },
@@ -21,8 +22,9 @@ const CREW = [      // skill = share of top speed, nerve = how much they fancy r
   { name: 'Rook', voice: .88, v: 'kart', skill: .985, nerve: .45, body: 'm', suit: ['#262b2e', '#1f6fff'], paint: ['#262b2e', '#d62839'] },
   { name: 'Nova', voice: 1.1, v: 'buggy', skill: .98, nerve: .7, body: 'f', suit: ['#f7b801', '#ff4f9a'], paint: ['#ff4f9a', '#f4f1e8'] },
 ];
-const FIELDS = [1, 4, 6, 8, 10, 12];                       // riders in a race, you included
-let racers = [], field = load('skidloop.field', coarse ? 4 : 8), myProg = 0, myWas = 0; if (!FIELDS.includes(field)) field = 4; let racerCount = field - 1;
+const GRID = 12;                                           // the most riders in a race, people and CPUs together
+let racers = [], cpus = load('skidloop.cpus', load('skidloop.field', coarse ? 4 : 8) - 1), myProg = 0, myWas = 0; if (!Number.isInteger(cpus) || cpus < 0 || cpus > CREW.length) cpus = 3;
+const cpuRoom = () => net.room && !net.api?.direct ? 0 : clamp(GRID - roomCount(), 0, CREW.length);      // how many CPU riders there is space for
 const rnd = (a, b) => a + Math.random() * (b - a), ahead = d => ((d % N) + N * 1.5) % N - N / 2;      // ahead: a distance round the loop, as + in front or - behind
 const heading = s => { const q = at(s); return Math.atan2(q.tx, q.tz); }, bendOver = (s, a, b) => wrap(heading(s + b) - heading(s + a));      // + bends left
 const loopPipes = HALFPIPES;
@@ -46,7 +48,7 @@ class Racer {
   }
   dispose() { seatRider(this.g.m); this.g.drop(); scene.remove(this.shade); this.shade.material.dispose(); }
   line(i, n) {                                              // onto the grid
-    const [s, l] = gridSpot(i < mySlot(n + 1) ? i : i + 1); this.drive(() => { resetKart(s, l); k.nos = rnd(0, 40); });
+    const [s, l] = gridSpot(i); this.drive(() => { resetKart(s, l); k.nos = rnd(0, 40); });
     Object.assign(this, { prog: ahead(s), was: s, lane: l, wander: rnd(0, 9), nextLook: i * 2, holding: 0, ask: null, react: 8, stuck: 0, plan: null, planAt: -1, err: {}, lap: 0, rev: [20, 30, 45, 55, 70, 0][Math.random() * 6 | 0], prev: null, cur: null, dare: 200, glideFor: 0, slack: 0 }); this.state(); this.state();
   }
   drive(f) {                                                // do something as this racer
@@ -64,7 +66,7 @@ class Racer {
       for (const [i, p] of pits.entries()) if (s > p.s - 2 && s < p.s + p.len + 1 && Math.abs(l - p.l - this.slip('p' + i)) < p.w + 1.5) cost += 34 * near;
       for (const [i, z] of zones.entries()) { if (z.s === undefined) continue; const a = (s - z.s) / (z.rs + 3), b = (l - z.l - this.slip('z' + i)) / (z.rl + (z.type === 'shallow' ? 0 : 1.9)); if (a * a + b * b < 1) cost += (z.type === 'lava' ? 40 : z.type === 'oil' ? 34 : 1) * near; }
     }
-    for (const q of [me, ...racers.map(r => r.k)]) { if (q === k || q.out || q.gone) continue; const d = ahead(q.s - k.s); if (d > 0 && d < 20 && Math.abs(q.l - c) < 2.3) cost += 7 * (1 - d / 22) + (q.speed < k.speed - 4 ? 5 : 0); else if (Math.abs(d) < 2.4 && Math.abs(q.l - c) < 2) cost += 5; }
+    for (const q of everyone()) { if (q === k || q.out || q.gone) continue; const d = ahead(q.s - k.s); if (d > 0 && d < 20 && Math.abs(q.l - c) < 2.3) cost += 7 * (1 - d / 22) + (q.speed < k.speed - 4 ? 5 : 0); else if (Math.abs(d) < 2.4 && Math.abs(q.l - c) < 2) cost += 5; }
     const ideal = clamp(-bend * 8, -7, 7) + Math.sin(this.wander + k.s * .011) * 4.2; return cost + Math.abs(c - ideal) * .55 + Math.abs(c - this.lane) * .3 + Math.max(0, Math.abs(c) - 9) * 3;
   }
   /* ---- what to press this step ---- */
@@ -114,13 +116,13 @@ class Racer {
   }
   grudge() {                                                // sometimes one of them lashes out at whoever is alongside
     if (RACE.t < 420 || this.run?.fin != null || !canKick() || k.drift || k.act || this.plan) return; const t = kickable(.92); if (!t) return;
-    if (Math.random() < (t.q === me ? .011 : .035) * (.4 + this.c.nerve)) kick();
+    if (Math.random() < (t.q === me || t.q.peer ? .011 : .035) * (.4 + this.c.nerve)) kick();
   }
   clear(d) { const g = ground(k.x + Math.sin(k.dir) * d, k.z + Math.cos(k.dir) * d); return !g.pit && !g.zone && Math.abs(g.l) < HALF; }
   /* ---- one step ---- */
   step(waiting) {
     this.drive(() => {
-      const gap = this.prog - myProg; P.topSpeed = this.top * this.c.skill * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
+      const gap = this.prog - pace; P.topSpeed = this.top * this.c.skill * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
       if (waiting) { stepKart(IDLE); k.speed = 0; k.revving = this.rev && count < 175 - this.rev * 1.2 ? Math.min(99, 175 - count) : 0; }
       else { k.revving = 0; stepKick(); const inp = k.down ? IDLE : this.think(); if (k.down) { this.holding = 0; this.ask = null; } else this.grudge(); stepKart(inp); stepCheer(); statStep(); }
       if (k.oiled && k.spin && k.act?.id !== 'M:0') startAct('M:0', MAD.dur);
@@ -143,32 +145,35 @@ class Racer {
       if ((k.drift || k.surf === 'mat' || R?.dust) && k.speed > 20 && Math.random() < .14) puff(x, k.y + .15, z, R?.dust || (k.surf === 'mat' ? 0xc9ab80 : 0xf2ece0), .9); }
   }
   draw(al, now, dt) {
-    const a = this.prev, c = this.cur, g = this.g; if (!c) return; const jump = Math.hypot(c.x - a.x, c.z - a.z) > 5, u = jump ? 1 : al, v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(c.yaw - a.yaw) * u : lerp(a[n], c[n], u); if (c.p < a.p || a.tr !== c.tr) v.p = c.p;
-    const far = Math.hypot(v.x - cam.position.x, v.z - cam.position.z); g.root.visible = far < (coarse ? 130 : 230); this.shade.visible = false; if (!g.root.visible) { seatRider(g.m); return; } c.al = u; g.show(v, c, now, dt);
+    const a = this.prev, c = this.cur; if (!c) return; const jump = Math.hypot(c.x - a.x, c.z - a.z) > 5, u = jump ? 1 : al, v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(c.yaw - a.yaw) * u : lerp(a[n], c[n], u); if (c.p < a.p || a.tr !== c.tr) v.p = c.p; c.al = u; this.show(v, c, now, dt);
+  }
+  show(v, c, now, dt) {
+    const g = this.g, far = Math.hypot(v.x - cam.position.x, v.z - cam.position.z); g.root.visible = far < (coarse ? 130 : 230); this.shade.visible = false; if (!g.root.visible) { seatRider(g.m); return; } g.show(v, c, now, dt);
     const casts = !coarse && far < 26; if (casts !== this.casts) { this.casts = casts; g.m.root.traverse(o => { if (o.isMesh) o.castShadow = casts; }); }      // real shadows close up, a soft spot further away
     if (g.tag) g.tag.visible = far < 45 && !c.down; const q = ground(v.x, v.z), hi = v.y - q.h; if (far < 90 && !q.pit && !q.pipe && (!this.casts || hi > .15)) { this.shade.visible = true; this.shade.position.set(v.x, q.h + .06, v.z); this.shade.scale.setScalar(1.05 - Math.min(.4, hi * .08)); }
   }
 }
 /* ---- the field ---- */
-const racing = () => RACE.on && !RACE.online && racerCount > 0;
+let pace = 0; const racing = () => RACE.on && RACE.cpus > 0;
 function fieldRacers() {                                    // make or remove racers so the right number are there
-  const want = racing() ? racerCount : 0; if (racers.length === want) return; racers.splice(want).forEach(r => r.dispose()); while (racers.length < want) racers.push(new Racer(CREW[racers.length]));
+  const want = racing() ? RACE.cpus : 0, Kind = boss() ? Racer : Stand; if (racers.length && want && racers[0].constructor !== Kind) racers.splice(0).forEach(r => r.dispose()); if (racers.length === want) return; racers.splice(want).forEach(r => r.dispose()); while (racers.length < want) racers.push(new Kind(CREW[racers.length]));
 }
 /* rows of three, each lane a little behind the one beside it. You are always in the middle lane, about half way back */
-const gridSpot = n => { const row = n / 3 | 0, col = n % 3; return [N - 5 - row * 8.6 - (col === 1 ? 0 : col === 0 ? 2.2 : 4.4), (col - 1) * 6.2]; }, mySlot = total => total < 9 ? 4 : 7;
-function gridMe() { const [s, l] = gridSpot(mySlot(racing() ? field : 1)); resetKart(s, l); }
-function gridRacers() { fieldRacers(); racers.forEach((r, i) => r.line(i, racers.length)); myWas = k.s; myProg = ahead(k.s); }
-function stepRacers() {
-  if (racers.length !== (racing() ? racerCount : 0)) { if (!racing()) fieldRacers(); else { fieldRacers(); racers.forEach((r, i) => { if (!r.cur) { r.line(i, racers.length); r.drive(() => resetKart((me.s + 24 + i * 9) % N, clearSpot((me.s + 24 + i * 9) % N))); r.was = r.k.s; r.prog = myProg + ahead(r.k.s - me.s); } }); } }
-  myProg += ahead(k.s - myWas); myWas = k.s; if (!racers.length) return;
-  const waiting = mode === 'count'; for (const r of racers) r.step(waiting); if (!waiting) jostle();
+const gridSpot = n => { const row = n / 3 | 0, col = n % 3; return [N - 5 - row * 8.6 - (col === 1 ? 0 : col === 0 ? 2.2 : 4.4), (col - 1) * 6.2]; };
+function gridAll(people, mine) {                            // people = how many of you there are, mine = where you come among them
+  const [s, l] = gridSpot((RACE.cpus >> 1) + mine); resetKart(s, l); fieldRacers(); racers.forEach((r, i) => r.line(seatOf(i, people), racers.length)); myWas = k.s; myProg = ahead(k.s);
 }
-function goRacers() { for (const r of racers) r.drive(() => { k.revving = 0; if (r.rev) boost('pad', r.rev); else { k.spin = 40; k.burn = 60; } }); }      // one now and then smokes the start
+function stepRacers() {
+  if (racers.length !== (racing() ? RACE.cpus : 0)) fieldRacers();
+  myProg += ahead(k.s - myWas); myWas = k.s; RACE.stamp = performance.now(); if (!racers.length) return;
+  const waiting = mode === 'count'; stepRivals(); pace = peoplesPace(); for (const r of racers) r.step(waiting); if (!waiting) jostle();
+}
+function goRacers() { for (const r of racers) if (!r.k.far) r.drive(() => { k.revving = 0; if (r.rev) boost('pad', r.rev); else { k.spin = 40; k.burn = 60; } }); }      // one now and then smokes the start
 let knocked = 0;
 function jostle() {                                         // nobody drives through anybody: they lean each other aside
-  const all = [me, ...racers.map(r => r.k)]; if (knocked) knocked--;
+  const all = everyone(); if (knocked) knocked--;
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-    const a = all[i], b = all[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d > 1.5 || d < .01 || Math.abs(a.y - b.y) > 1.1 || a.out || b.out || a.down || b.down || a.gone || b.gone || a.pipe || b.pipe || a.guard > 20 || b.guard > 20) continue;
+    const a = all[i], b = all[j]; if (a.far && b.far || a === me && b.peer) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d > 1.5 || d < .01 || Math.abs(a.y - b.y) > 1.1 || a.out || b.out || a.down || b.down || a.gone || b.gone || a.pipe || b.pipe || a.guard > 20 || b.guard > 20) continue;
     const q = (1.5 - d) * .055 / d; a.kx -= dx * q; a.kz -= dz * q; b.kx += dx * q; b.kz += dz * q;
     if (a === me && !knocked) { knocked = 40; sfx('hit', .35); rumble(110, .3, .4); for (let n = 0; n < 5; n++) spark((a.x + b.x) / 2, a.y + .5, (a.z + b.z) / 2, Math.sin(a.dir) * a.speed * .4, Math.cos(a.dir) * a.speed * .4, 0xffe2a8, .8); }
   }
@@ -188,6 +193,10 @@ function racerSound() {
   }
 }
 /* ---- the menu ---- */
-function setField(n) { if (n === field) return; field = n; racerCount = n - 1; save('skidloop.field', n); drawField(); }
-function drawField() { document.querySelectorAll('[data-racers]').forEach(e => { e.innerHTML = FIELDS.map((n, i) => `<button data-n="${n}" aria-pressed="${n === field}"><i style="background:${['#5b5f6b', '#19d3e6', '#8ac926', '#ffc21a', '#ff5a1f', '#ff4f9a'][i]}"></i>${n === 1 ? 'Just me' : n}</button>`).join(''); }); }
-document.querySelectorAll('[data-racers]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setField(+b.dataset.n); }); drawField();
+function setCpus(n) { if (!mayChange()) return; n = clamp(n | 0, 0, CREW.length); if (n === cpus) return; cpus = n; save('skidloop.cpus', n); drawField(); }
+let fieldKey = '';
+function drawField() {                                      // with friends in the room there is space for fewer
+  const top = cpuRoom(), on = Math.min(cpus, top), off = typeof locked === 'function' && locked(), key = [top, on, off].join(); if (key === fieldKey) return; fieldKey = key;
+  document.querySelectorAll('[data-racers]').forEach(e => { e.innerHTML = Array.from({ length: top + 1 }, (_, n) => `<button data-n="${n}" aria-pressed="${n === on}" ${off ? 'disabled' : ''}>${n}</button>`).join(''); });
+}
+document.querySelectorAll('[data-racers]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setCpus(+b.dataset.n); }); drawField();

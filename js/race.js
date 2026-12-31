@@ -5,27 +5,29 @@
    Phases: roam -> count -> run -> done (you are over the line) ->
    photo (the rest are run in, quickly) or wait (friends still driving)
    -> recap -> winner -> results.
-   With friends in your room a race is between all of you: whoever
-   starts it sets the laps, everyone counts down together, each page
-   times its own driver, and the recap waits until all are home.
+   With friends in your room a race is between all of you and any CPU
+   riders. Only the host can start one (host.js). Everyone counts down
+   together, each page times its own driver, and the recap waits until
+   all are home.
    ================================================================ */
 const LAPS = [1, 2, 3, 5, 10]; let laps = load('skidloop.laps', 3); if (!LAPS.includes(laps)) laps = 3;
-const RACE = { on: false, phase: 'roam', laps, t: 0, wait: 0, seq: 0, id: '', online: false, ents: new Map(), order: [] };
+const RACE = { on: false, phase: 'roam', cpus: 0, grid: [], heard: 0, boot: null, stamp: 0, laps, t: 0, wait: 0, seq: 0, id: '', online: false, ents: new Map(), order: [] };
 const fresh = () => ({ n: 0, lastT: 0, splits: [], fin: null, tape: [], was: 0 }); let mine = fresh();
 const newStats = () => ({ wipe: 0, spins: 0, boost: 0, drift: 0, tricks: 0, score: 0, kicks: 0, air: 0, top: 0 }), STATS = ['wipe', 'spins', 'boost', 'drift', 'tricks', 'score', 'kicks', 'air', 'top'];
 const myId = () => net.room?.peer?.id || net.me || 'me', friends = () => net.room ? [...net.ghosts.values()].filter(g => g.buf.length) : [];
 /* ---- starting and stopping ---- */
-function roam() { Object.assign(RACE, { on: false, phase: 'roam', online: false, order: [] }); RACE.ents.clear(); endShow(); fieldRacers(); common(); resetKart(N - 14, 0); snapCam(); me.stat = null; $('big').textContent = ''; setMode('race'); note('Free roam', '#fff8e8'); }
+function roam() { Object.assign(RACE, { on: false, phase: 'roam', online: false, order: [] }); RACE.ents.clear(); endShow(); fieldRacers(); stock(false); common(); resetKart(N - 14, 0); snapCam(); me.stat = null; $('big').textContent = ''; setMode('race'); note('Free roam', '#fff8e8'); }
 function common() { mixedLap = false; k.nos = 0; k.gone = false; for (const b of BOTTLES) b.back = 0; score = 0; rev = 0; lapT = 0; lap = 1; gate = 0; last = null; HIT.t = 9; }
 function startRace(o) {
+  if (!o && !boss()) { note('Only the host can start a race', '#fff8e8'); return; }
   endShow(); const crowd = friends(), online = !!o || crowd.length > 0; RACE.seq = o ? o.seq : RACE.seq + 1;
-  Object.assign(RACE, { on: true, phase: 'count', t: 0, wait: 0, laps: o ? o.laps : laps, id: o ? o.id : Math.random().toString(36).slice(2, 8), online, order: [] }); RACE.ents.clear(); mine = fresh(); common(); me.stat = newStats();
-  if (online) { fieldRacers(); const ids = [myId(), ...crowd.map(g => g.peer)].sort(), [s, l] = gridSpot(ids.indexOf(myId())); resetKart(s, l); myWas = k.s; myProg = ahead(k.s); }
-  else { gridMe(); gridRacers(); for (const r of racers) { r.run = fresh(); r.k.stat = newStats(); } }
+  Object.assign(RACE, { on: true, phase: 'count', t: 0, wait: 0, laps: o ? o.laps : laps, id: o ? o.id : Math.random().toString(36).slice(2, 8), online, order: [], cpus: o ? o.cpus : Math.min(cpus, cpuRoom()), grid: [], heard: o ? 0 : RACE.heard, boot: null, late: 0 }); news &&= o ? news : null; boots = []; rivals.clear(); for (const g of net.ghosts.values()) g.boot = undefined; RACE.ents.clear(); stock(online); mine = fresh(); common(); me.stat = newStats();
+  if (!online) gridAll(1, 0); else { RACE.grid = o?.grid || [myId(), ...crowd.map(g => g.peer)].sort(() => Math.random() - .5); gridAll(RACE.grid.length, Math.max(0, RACE.grid.indexOf(myId()))); }
+  for (const r of racers) { r.run = fresh(); r.left = false; r.k.stat = newStats(); } if (news) news.at = performance.now(); drawRules();
   snapCam(); count = online ? 260 : 200; setMode('count'); if (o) note((o.by || 'A friend') + ' started a race', '#d6ff2b');
 }
 function restart() { if (!RACE.on) roam(); else if (RACE.online) recover(); else startRace(); }
-function setLaps(n) { laps = n; save('skidloop.laps', n); drawRaceMenu(); }
+function setLaps(n) { if (!mayChange()) return; laps = n; save('skidloop.laps', n); drawRaceMenu(); }
 /* ---- keeping count. o = someone's record, prog = metres since the start line ---- */
 function lapCount(o, prog) {
   const d = Math.max(.001, prog - o.was); o.was = prog; let hit = false;
@@ -41,7 +43,7 @@ const bestOf = o => o.splits.length ? Math.min(...o.splits) : null;
 /* everyone in this race, as { name, fin, prog, ... } */
 function entrants() {
   const l = [{ me: true, name: RACE.online ? net.name : 'You', color: outfit.main, v: vid, prog: myProg, fin: mine.fin, best: bestOf(mine), stat: me.stat, tape: mine.tape }];
-  if (RACE.online) for (const e of RACE.ents.values()) l.push(e); else for (const r of racers) l.push({ r, name: r.c.name, color: r.c.suit[0], v: r.v, prog: r.prog, fin: r.run?.fin ?? null, best: r.run && bestOf(r.run), stat: r.k.stat, tape: r.run?.tape || [], est: r.run?.est }); return l;
+  if (RACE.online) for (const e of RACE.ents.values()) l.push(e); for (const r of racers) l.push({ r, name: r.c.name, color: r.c.suit[0], v: r.v, prog: r.prog, left: r.left, fin: r.run?.fin ?? null, best: r.run && bestOf(r.run), stat: r.k.stat, tape: r.run?.tape || [], est: r.run?.est }); return l;
 }
 const byPlace = (a, b) => a.fin !== null || b.fin !== null ? (a.fin ?? 1e12) - (b.fin ?? 1e12) : b.prog - a.prog;
 const placeNow = () => 1 + entrants().sort(byPlace).findIndex(e => e.me);
@@ -53,11 +55,11 @@ function raceStep() {
   statStep(); if (!RACE.on) return; RACE.t++; const run = RACE.phase === 'run';
   if (onTape(myProg)) mine.tape.push({ t: RACE.t, s: poseState() }); const crossed = lapCount(mine, myProg);
   if (crossed && run) { if (mine.fin !== null) { me.stat.done = true; RACE.phase = 'done'; RACE.wait = 0; pilot && (pilot.live = false); k.safe2 = 1e9; $('big').textContent = 'Finish'; sfx('finish'); rumble(300, .5, .5); if (net.room) netSend(performance.now(), true); } else if (mine.n === RACE.laps - 1) { note('Final lap', '#ffd23f'); sfx('tier', 3); } }
-  for (const r of racers) racerCount1(r); if (RACE.online) watchFriends();
+  for (const r of racers) racerCount1(r); if (RACE.online) { watchFriends(); checkBots(); }
   if (RACE.phase === 'done') { RACE.wait++; if (RACE.wait === 110) $('big').textContent = ''; if (RACE.wait > 110) RACE.phase = RACE.online ? 'wait' : 'photo'; if (RACE.phase === 'photo') { k.gone = true; $('photo').hidden = false; $('photo').textContent = 'Photo finish'; } }
-  else if (RACE.phase === 'wait') { const out = [...RACE.ents.values()].filter(e => e.fin === null && !e.left); RACE.late = (RACE.late || 0) + 1; $('photo').hidden = false; $('photo').textContent = out.length ? 'Waiting for ' + out.map(e => e.name).join(', ') : 'Photo finish'; if (!out.length ? RACE.late > 40 : RACE.late > 60 * 120) { RACE.late = 0; beginShow(); } }
+  else if (RACE.phase === 'wait') { const folk = [...RACE.ents.values()].filter(e => e.fin === null && !e.left), out = [...folk, ...racers.filter(r => r.run.fin === null && !r.left).map(r => r.c)]; if (folk.length) RACE.bots = 0; else if (boss() && out.length && (RACE.bots = (RACE.bots || 0) + 1) > 60 * 20) callTime(); RACE.late = (RACE.late || 0) + 1; $('photo').hidden = false; $('photo').textContent = out.length ? 'Waiting for ' + (out.length > 4 ? out.length + ' riders' : out.map(e => e.name).join(', ')) : 'Photo finish'; if (!out.length ? RACE.late > 40 : RACE.late > 60 * 120) { RACE.late = 0; beginShow(); } }
 }
-function racerCount1(r) { if (!r.run) return; if (onTape(r.prog)) r.run.tape.push({ t: RACE.t, s: r.cur }); lapCount(r.run, r.prog); if (r.run.fin !== null) r.k.stat.done = true; }
+function racerCount1(r) { if (!r.run || r.k.far) return; if (onTape(r.prog)) r.run.tape.push({ t: RACE.t, s: r.cur }); lapCount(r.run, r.prog); if (r.run.fin !== null) r.k.stat.done = true; }
 /* the rest of the field is brought home in a moment, out of sight, with the same physics, so every time is a real one */
 function photoStep() {
   const t0 = performance.now(); while (performance.now() - t0 < 11) {
@@ -66,11 +68,11 @@ function photoStep() {
   }
 }
 /* ---- friends ---- */
-const raceNews = () => RACE.online ? { g: [RACE.seq, RACE.id, RACE.laps, RACE.phase === 'count' ? 0 : mine.fin === null ? 1 : 2, Math.round(myProg), Math.round((mine.fin || 0) * 100) / 100, Math.round((bestOf(mine) || 0) * 100) / 100], e: mine.fin === null ? null : STATS.map(q => Math.round(me.stat?.[q] || 0)) } : { g: null, e: null };
+const raceNews = () => RACE.online ? { g: [RACE.seq, RACE.id, RACE.laps, RACE.phase === 'count' ? 0 : mine.fin === null ? 1 : 2, Math.round(myProg), Math.round((mine.fin || 0) * 100) / 100, Math.round((bestOf(mine) || 0) * 100) / 100], e: mine.fin === null ? null : STATS.map(q => Math.round(me.stat?.[q] || 0)) , h: RACE.boot } : { g: null, e: null, h: null };
 function heardRace(g, q) {                                  // a friend's news, checked before use
   const a = q.g; if (!Array.isArray(a) || a.length !== 7 || !/^[a-z0-9]{1,8}$/.test(a[1]) || ![0, 2, 3, 4, 5, 6].every(i => Number.isFinite(a[i])) || !LAPS.includes(a[2]) || a[0] > 1e6) { g.race = null; return; }
   g.race = { seq: a[0], id: a[1], laps: a[2], ph: a[3], prog: a[4], fin: a[5], best: a[6], e: Array.isArray(q.e) && q.e.length === STATS.length && q.e.every(Number.isFinite) ? q.e : null };
-  const newer = a[0] > RACE.seq || (a[0] === RACE.seq && RACE.phase === 'count' && RACE.online && a[1] < RACE.id); if (newer && a[3] === 0 && mode !== 'title' && !net.busy) startRace({ seq: a[0], id: a[1], laps: a[2], by: g.name }); else RACE.seq = Math.max(RACE.seq, a[0]);
+  const go = a[3] === 0 && a[1] !== RACE.id && g.peer === hostId() && !boss() && mode !== 'title' && !net.busy, b = news?.id === a[1] ? news : null; if (go && (b ? b.o.includes(myId()) : !net.api?.direct)) startRace({ seq: a[0], id: a[1], laps: a[2], by: g.name, cpus: b ? b.c : 0, grid: b ? b.o : null });      // only the host, and only if they have you on the grid
 }
 function watchFriends() {
   for (const g of net.ghosts.values()) { const r = g.race; if (!r || r.id !== RACE.id) continue; let e = RACE.ents.get(g.peer); if (!e) { e = { g, peer: g.peer, name: g.name || 'Driver', color: g.color, fin: null, best: null, stat: null, tape: [], prog: 0 }; RACE.ents.set(g.peer, e); }
@@ -85,6 +87,7 @@ const SHOW = { t: 0, T: 0, items: [], phase: '', extra: [], look: null, flash: 0
 /* the moment a tape crosses the line, in its own time */
 function crossing(tape) { let a = null; for (const f of tape) { const d = ahead(locate(f.s.x, f.s.z).s); if (Math.abs(d) > 120) continue; if (a && a.d < 0 && d >= 0) return lerp(a.t, f.t, -a.d / (d - a.d)); a = { t: f.t, d }; } return null; }
 function beginShow() {
+  if (RACE.online && boss()) callTime();
   $('photo').hidden = true; $('big').textContent = ''; RACE.order = entrants().sort(byPlace); k.gone = true; SHOW.items = []; SHOW.extra = []; let c = 0, was = null;
   RACE.order.forEach((e, i) => { if (e.fin === null) return; if (was !== null) c += Math.min(e.fin - was, i < 3 ? 34 : 17); was = e.fin; const x = crossing(e.tape), g = bodyFor(e); if (x === null || !g) { SHOW.items.push({ e, g, c, dud: true }); return; } SHOW.items.push({ e, g, c, x }); });
   SHOW.slow = SHOW.items[Math.min(2, SHOW.items.length - 1)]?.c ?? 0; SHOW.end = (SHOW.items.at(-1)?.c ?? 0) + 34; SHOW.T = -64; SHOW.t = 0; SHOW.look = null; SHOW.passed = 0; SHOW.phase = 'recap'; RACE.phase = 'show'; setMode('show'); $('show').hidden = false; $('show').className = 'recap'; if (!SHOW.items.some(q => !q.dud)) winnerShow();
@@ -93,12 +96,12 @@ function bodyFor(e) {                                       // a solid model for
   let g; if (e.r) g = e.r.g; else { g = new Ghost(e.name, true); g.color = e.color; const v = e.me ? vid : e.v; if (!v) return null; g.paint = e.me ? paints[vid] : e.paint; g.build(v, cleanLook(e.me ? outfit : e.look || LOOK0)); g.label(e.name); SHOW.extra.push(g); }
   if (!coarse) g.m.root.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g;
 }
-function endShow() { for (const g of SHOW.extra) { seatRider(g.m); g.drop(); } SHOW.extra = []; SHOW.items = []; for (const r of racers) r.casts = undefined; SHOW.phase = ''; k.gone = false; confetti.visible = false; for (const q of ['show', 'results', 'photo']) $(q).hidden = true; }
+function endShow() { for (const g of SHOW.extra) { seatRider(g.m); g.drop(); } SHOW.extra = []; SHOW.items = []; drawRules(); for (const r of racers) r.casts = undefined; SHOW.phase = ''; k.gone = false; confetti.visible = false; for (const q of ['show', 'results', 'photo']) $(q).hidden = true; }
 function winnerShow() {
   SHOW.phase = 'winner'; SHOW.t = 0; $('show').className = 'winner'; const w = RACE.order[0], c = $('winart').getContext('2d'), txt = w.me && !RACE.online ? 'YOU WIN' : w.name.toUpperCase() + ' WINS'; c.clearRect(0, 0, 1200, 380); const r = dice(5); for (const [x, col] of [[250, SPRAY.pink], [600, SPRAY.yellow], [950, SPRAY.cyan]]) mist(c, x, 190, 185, col, .6); brush(c, 90, 250, 1110, 215, 120, INK, r);  piece(c, txt, 600, 200, 190, ['#fff7b0', '#ffb400'], SPRAY.white, { cloud: null, max: 1080, crown: SPRAY.white, block: '#3a0d5e', rot: -.03 });
   if (!calm) $('winart').animate?.([{ transform: 'scale(2.2) rotate(-8deg)', opacity: 0 }, { transform: 'scale(.94) rotate(1deg)', opacity: 1, offset: .6 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); sfx('winner'); dropConfetti();
 }
-function resultsShow() { SHOW.phase = 'results'; $('show').hidden = true; $('results').hidden = false; drawResults('times'); navTo(null); navBox = null; $('results').scrollTop = 0; }
+function resultsShow() { SHOW.phase = 'results'; $('show').hidden = true; $('results').hidden = false; $('resagain').hidden = !boss(); $('reswait').hidden = boss(); $('reswait').textContent = `${hostName()} can start the next race. You are put in automatically.`; drawResults('times'); navTo(null); navBox = null; drawRules(); $('results').scrollTop = 0; }
 function skipShow() { if (SHOW.phase === 'recap' && SHOW.clock > .8) winnerShow(); else if (SHOW.phase === 'winner' && SHOW.t > .7) resultsShow(); }
 function stepShow(dt) {                                     // real seconds
   SHOW.t += dt; SHOW.clock = SHOW.t; if (SHOW.phase === 'recap') {
@@ -142,5 +145,5 @@ function drawResults(tab) {
 $('resmore').onclick = e => drawResults(e.target.dataset.to); $('resagain').onclick = () => startRace(); $('resroam').onclick = () => roam(); $('resmenu').onclick = () => { roam(); setMode('title'); resetKart(); snapCam(); snap(); };
 $('show').addEventListener('pointerdown', skipShow);
 /* ---- choosing a race ---- */
-function drawRaceMenu() { document.querySelectorAll('[data-laps]').forEach(e => { e.innerHTML = LAPS.map(n => `<button data-n="${n}" aria-pressed="${n === laps}">${n}</button>`).join(''); }); document.querySelectorAll('[data-roam]').forEach(e => { e.hidden = !RACE.on; }); }
+function drawRaceMenu() { document.querySelectorAll('[data-laps]').forEach(e => { e.innerHTML = LAPS.map(n => `<button data-n="${n}" aria-pressed="${n === laps}" ${typeof locked === 'function' && locked() ? 'disabled' : ''}>${n}</button>`).join(''); }); document.querySelectorAll('[data-roam]').forEach(e => { e.hidden = !RACE.on; }); document.querySelectorAll('[data-go]').forEach(e => { e.hidden = !boss() || RACE.on && RACE.online; }); document.querySelectorAll('[data-racenote]').forEach(e => { const n = roomCount(); e.textContent = !boss() ? `Only ${hostName()}, the host, can start a race. You are put in automatically if you are out driving.` : n > 1 ? `You are the host. Everyone who is out driving joins. ${n} of you leaves space for ${cpuRoom()} CPU riders.` : 'Up to 12 riders in all, so 11 CPU riders when you race alone.'; }); }
 document.querySelectorAll('[data-laps]').forEach(e => e.onclick = q => { const b = q.target.closest('button'); if (b) setLaps(+b.dataset.n); }); document.querySelectorAll('[data-go]').forEach(e => e.onclick = () => { wakeAudio(); startRace(); }); document.querySelectorAll('[data-roam]').forEach(e => e.onclick = () => roam()); drawRaceMenu();

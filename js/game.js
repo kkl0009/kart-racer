@@ -7,18 +7,19 @@ const camS = { x: 0, y: 0, z: 0, yaw: 0, lx: 0, ly: 0, lz: 0, fov: P.fov, ky: 0,
 const GATES = 8;
 function snapCam() { camS.oy = camS.op = 0; camS.yaw = k.yaw; camS.ky = k.y; }
 function setVehicle(id) {
-  if (id === vid || !VEHICLES[id]) return;
+  if (id === vid || !VEHICLES[id]) return; if (inHeat()) { note('Locked during a race', '#fff8e8'); return; }
   vid = id; VH = VEHICLES[id]; save('skidloop.vehicle', id); loadParams(); showModel(); best = load(bestKey(), null); drawTune(); drawPick(); drawKeys(); drawRider(); worn = dressed();
   if (mode === 'title') resetKart(); else restart();
   snapCam(); snap();
 }
 function setRoad(id) {
-  if (id === road || (id !== 'mixed' && !SURF[id])) return;
+  if (id === road || (id !== 'mixed' && !SURF[id]) || !mayChange()) return;
   road = id; save('skidloop.road', id); buildRoad(); clearTracks(); best = load(bestKey(), null); drawPick();
   if (mode === 'title') resetKart(); else restart();
   snapCam(); snap();
 }
 function setHaz(id) {                                      // one hazard, or 'all'
+  if (!mayChange()) return;
   if (id === 'all') { const l = ['oil', 'pits', 'water', 'lava'], any = l.some(q => haz.has(q)); l.forEach(q => any ? haz.delete(q) : haz.add(q)); }
   else haz.has(id) ? haz.delete(id) : haz.add(id);
   save('skidloop.haz', [...haz]); pickHazards(); checkBottles(); buildHazards(); buildRoad(); clearTracks(); best = load(bestKey(), null); drawPick();
@@ -27,10 +28,10 @@ function setHaz(id) {                                      // one hazard, or 'al
 }
 const next = (list, q) => list[(list.indexOf(q) + 1) % list.length];
 function setWx(id = next(Object.keys(WEATHER), wx)) {      // changes while you drive. That lap is not timed as a best
-  if (id === wx || !WEATHER[id]) return; wx = id; save('skidloop.wx', id); setWeather(); best = load(bestKey(), null); mixedLap = true; clearTracks(); drawPick(); if (mode === 'race') note(WEATHER[id].name, '#fff8e8');
+  if (id === wx || !WEATHER[id] || !mayChange()) return; wx = id; save('skidloop.wx', id); setWeather(); best = load(bestKey(), null); mixedLap = true; clearTracks(); drawPick(); if (mode === 'race') note(WEATHER[id].name, '#fff8e8');
 }
 function setTod(id = next([...Object.keys(TIMES), 'moving'], tod)) {
-  if (id === tod || (id !== 'moving' && !TIMES[id])) return; if (id === 'moving') clock = Math.max(0, Object.keys(TIMES).indexOf(tod)); tod = id; save('skidloop.tod', id); skyT = 0; drawPick(); if (mode === 'race') note(id === 'moving' ? 'Moving clock' : TIMES[id].name, '#fff8e8');
+  if (id === tod || (id !== 'moving' && !TIMES[id]) || !mayChange()) return; if (id === 'moving') clock = Math.max(0, Object.keys(TIMES).indexOf(tod)); tod = id; save('skidloop.tod', id); skyT = 0; drawPick(); if (mode === 'race') note(id === 'moving' ? 'Moving clock' : TIMES[id].name, '#fff8e8');
 }
 function cycleRoad(d) { const l = ['mixed', ...Object.keys(SURF)]; setRoad(l[(l.indexOf(road) + d + l.length) % l.length]); }
 function cycle(d) { const l = Object.keys(VEHICLES); setVehicle(l[(l.indexOf(vid) + d + l.length) % l.length]); }
@@ -40,7 +41,7 @@ function recover() {
 }
 function setMode(m) {
   if (m === 'pause') resumeTo = mode;
-  mode = m; $('title').hidden = m !== 'title'; $('pause').hidden = m !== 'pause'; $('hud').hidden = m === 'title' || m === 'show'; if (m === 'pause') drawRaceMenu();
+  mode = m; $('title').hidden = m !== 'title'; $('pause').hidden = m !== 'pause'; $('hud').hidden = m === 'title' || m === 'show'; if (m === 'pause') { drawRaceMenu(); drawRules(); }
   $('big').style.visibility = m === 'pause' ? 'hidden' : ''; if (m === 'pause') drawRemap();
   if (m !== 'title') document.activeElement?.blur?.();
   TC.clear(); drawTouch(); mixMusic(); if (net.room) netSend(performance.now(), true);
@@ -58,7 +59,7 @@ function tick(inp) {
   if (mode === 'title') { if (inp.confirm) { wakeAudio(); restart(); } return; }
   if (inp.menu && RACE.online && mode === 'count') inp.menu = false;
   if (inp.menu) { setMode(mode === 'pause' ? resumeTo : 'pause'); return; }
-  if (mode === 'pause') { if (RACE.online && RACE.phase === 'run') RACE.t++; return; }      // the clock does not wait while friends race on
+  if (mode === 'pause') { if (!inHeat() || resumeTo !== 'race') return; inp = { ...IDLE }; }      // friends race on, so the world does not stop: you just coast
   if (inp.again) { restart(); return; }
   if (mode === 'count') {
     count--; const n = Math.ceil(count / 60), big = $('big');

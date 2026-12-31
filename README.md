@@ -30,6 +30,7 @@ After changing any file, raise `VERSION` in `index.html` (and the `?v=` number o
 | `street-art`, `shapes` | graffiti painting and building blocks for models |
 | `racers` | the computer drivers: who they are and how they think |
 | `race` | free roam, races, laps, the finish recap, results and statistics |
+| `host` | who is in charge of a room, the settings they share, and CPU riders in online races |
 | `hud` | the painted clock, lap count and place |
 | `menu` | moving round the menus with a controller |
 | `kicks` | kicking a racer off, the fall, and getting back on |

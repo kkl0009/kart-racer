@@ -17,12 +17,12 @@ const KICKS = Object.fromEntries(Object.entries({
   const flip = (q, p) => { if (p[0] === 'f') return [-q[0], q[1], q[2]]; return p === 'hips' ? [-q[0], q[1], q[2]] : [q[0], -q[1], -q[2]]; }, right = { dur: c.dur, keys: c.keys.map(([u, q]) => [u, Object.fromEntries(Object.entries(q).map(([p, n]) => [p === 'fL' ? 'fR' : p, flip(n, p)]))]) };
   for (const d of [c, right]) { let was = {}; d.keys = [[0, {}], ...d.keys.map(([u, q]) => [u, was = { ...was, ...q }]), [1, {}]]; d.parts = Object.keys(was); } return [v, { left: c, right }];
 }));
-const everyone = () => [me, ...racers.map(r => r.k)], nameOf = q => racers.find(r => r.k === q)?.c.name || 'You';
+const everyone = () => [me, ...racers.map(r => r.k), ...people()], nameOf = q => q.peer ? q.name : racers.find(r => r.k === q)?.c.name || 'You';
 const steady = q => !q.gone && !q.down && !q.out && !q.glide && !q.pipe && !(q.safe2 > 0);
 /* where someone is, seen from whoever is k: metres to the left and ahead */
 function beside(q) { const dx = q.x - k.x, dz = q.z - k.z, s = Math.sin(k.yaw), c = Math.cos(k.yaw); return { left: dx * c - dz * s, ahead: dx * s + dz * c, up: q.y - k.y }; }
 function kickable(slack = 1) {                              // the nearest racer a boot could reach
-  let best = null, d = 9; for (const q of everyone()) { if (q === k || !steady(q)) continue; const b = beside(q); if (Math.abs(b.up) > 1.1 || Math.abs(b.left) > KICK.side * slack || Math.abs(b.left) < .35 || Math.abs(b.ahead) > KICK.along * slack) continue; const n = Math.hypot(b.left, b.ahead); if (n < d) { d = n; best = { q, ...b }; } } return best;
+  let best = null, d = 9; for (const q of everyone()) { if (q === k || !steady(q) || k === me && q.peer) continue; const b = beside(q); if (Math.abs(b.up) > 1.1 || Math.abs(b.left) > KICK.side * slack || Math.abs(b.left) < .35 || Math.abs(b.ahead) > KICK.along * slack) continue; const n = Math.hypot(b.left, b.ahead); if (n < d) { d = n; best = { q, ...b }; } } return best;
 }
 const canKick = () => !(k.kickWait > 0) && !k.down && !k.out && !k.spin && !k.trick && !k.glide && !k.pipe && !k.wob && (k.grounded || k.air < 16);
 function kick(want) {
@@ -37,7 +37,7 @@ function stepKick() {                                       // once a frame for 
   k.landed = true; if (k.stat && !k.stat.done) k.stat.kicks++; const s = t.left > 0 ? 1 : -1; k.kx -= Math.cos(k.yaw) * s * .035; k.kz += Math.sin(k.yaw) * s * .035; k.suspV += .03;  knockOff(t.q, k);
 }
 function knockOff(q, by) {
-  const dx = q.x - by.x, dz = q.z - by.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d, v = q.speed * .01, v0 = racers.find(r => r.k === q)?.v || vidOfMe(), h = SEATS[v0].hips, s = Math.sin(q.yaw), c = Math.cos(q.yaw);
+  if (q.far) tellKick(q, by); const dx = q.x - by.x, dz = q.z - by.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d, v = q.speed * .01, v0 = q.v || racers.find(r => r.k === q)?.v || vidOfMe(), h = SEATS[v0].hips, s = Math.sin(q.yaw), c = Math.cos(q.yaw);
   const sd = nx * c - nz * s > 0 ? 1 : -1;                  // which way they go over: + is their left
   Object.assign(q, { act: null, cheer: null, trick: null, drift: 0, charge: 0, charge2: 0, charge3: 0, wheelie: 0, glide: 0, armed: false, spin: 0, oiled: 0, wob: 0, swing: null, stand: 0, kickWait: 0 }); for (const n in q.boost) q.boost[n] = 0;
   q.kx += nx * .075; q.kz += nz * .075; q.swing = { n: 9, d: sd * .16 / 9 }; q.suspV += .05; q.speed *= .98;      // the blow shoves the vehicle too, and knocks its nose aside
@@ -51,7 +51,7 @@ function knockOff(q, by) {
 /* ---- weight: a beat of stillness, then slow motion that runs back up to speed, and a knock to the camera ---- */
 const HIT = { t: 9, hold: 0, len: 0, amp: 0, x: 0, z: 0 };
 function jolt(power, x, z) { Object.assign(HIT, { t: 0, hold: .055 + .035 * power, len: .2 + .16 * power, amp: calm ? 0 : power, x, z }); }
-function hitPace(dt) { if (HIT.t > HIT.hold + HIT.len) return 1; HIT.t += dt; const u = (HIT.t - HIT.hold) / HIT.len; return u <= 0 ? .03 : u >= 1 ? 1 : lerp(.3, 1, u * u); }      // how fast time runs right now. dt in seconds
+function hitPace(dt) { if (HIT.t > HIT.hold + HIT.len) return 1; HIT.t += dt; if (inHeat()) return 1; const u = (HIT.t - HIT.hold) / HIT.len; return u <= 0 ? .03 : u >= 1 ? 1 : lerp(.3, 1, u * u); }      // how fast time runs right now. dt in seconds
 function shakeCam() {
   const u = HIT.t / .5; if (!HIT.amp || u >= 1) return; const a = HIT.amp * (1 - u) ** 2, w = HIT.t * 60; cam.position.x += HIT.x * a * .2 * Math.cos(w * .55) + Math.sin(w * 1.9) * a * .05; cam.position.z += HIT.z * a * .2 * Math.cos(w * .55) + Math.sin(w * 2.3 + 1) * a * .05; cam.position.y += Math.sin(w * 1.7 + 2) * a * .085;
   cam.rotateZ(Math.sin(w * .8 + .6) * a * .035); cam.fov *= 1 - .085 * a;
@@ -59,7 +59,7 @@ function shakeCam() {
 /* ---- who hears what, and whose voice it is ---- */
 const shotLoud = (id, vol, rate) => { if (!quiet && ac?.state === 'running') shot(id, vol, rate); };
 function heard(q, f) { const dx = q.x - me.x, dz = q.z - me.z, d = Math.hypot(dx, dz); if (d > 55) return; const was = quiet, a = Math.atan2(dx, dz) - camS.yaw; quiet = false; f((1 - d / 55) ** 1.5, d < 1 ? 0 : -Math.sin(a) * .6); quiet = was; }
-function voiceOf(q) { const r = racers.find(r => r.k === q); return r ? { body: r.c.body, pitch: r.c.voice || 1 } : { body: outfit.body, pitch: 1 }; }
+function voiceOf(q) { if (q.peer) return { body: q.body, pitch: 1 }; const r = racers.find(r => r.k === q); return r ? { body: r.c.body, pitch: r.c.voice || 1 } : { body: outfit.body, pitch: 1 }; }
 const vidOfMe = () => k === me ? vid : meVid; let meVid = vid;      // while a racer is being driven, vid is theirs
 const TWO = { bike: 1, pit: 1 };
 /* The fall. The rider is a body of their own now, rolling to a stop, and then on their feet again. */
