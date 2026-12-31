@@ -33,6 +33,7 @@ After changing any file, raise `VERSION` in `index.html` (and the `?v=` number o
 | `sound`, `music` | effects and songs |
 | `game`, `nitrous`, `draw` | laps, modes, camera, bottles, drawing each frame |
 | `online` | rooms and other players |
+| `relay` | the detour used when two networks refuse a direct connection |
 | `interface`, `main` | menus, dial, and the loop that runs it all |
 
 The files share one set of names and run in the order listed in `index.html`.
