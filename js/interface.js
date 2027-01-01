@@ -46,8 +46,6 @@ function drawRemap() {
 }
 $('remap').onclick = e => { const b = e.target.closest('button'); if (b) { capture = capture === b.dataset.a ? null : b.dataset.a; drawRemap(); } };
 $('remapreset').onclick = () => { map = defMap(); save('skidloop.map2', map); capture = null; drawRemap(); };
-$('start').onclick = () => { wakeAudio(); restart(); };
-$('online').onclick = () => document.querySelector('#title [data-net]').scrollIntoView({ block: 'start' });
 $('resume').onclick = () => { capture = null; setMode(resumeTo); }; $('restart').onclick = () => { capture = null; restart(); };
 const drawLook = () => { $('look2003').textContent = 'Low-res console picture: ' + (retro ? 'on' : 'off'); }; $('look2003').onclick = () => { retro = !retro; save('skidloop.lowres', retro); drawLook(); }; drawLook();
 const drawFlash = () => { $('flash').textContent = 'Lightning flashes: ' + (flashOn ? 'on' : 'off'); }; $('flash').onclick = () => { flashOn = !flashOn; save('skidloop.flash', flashOn); drawFlash(); }; drawFlash();

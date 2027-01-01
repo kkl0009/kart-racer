@@ -89,8 +89,8 @@ function draw(al, now, dt) {
 
   if (k.down && mode !== 'title') { const w = downAt(k.down, al); v.x = w.x; v.y = w.y - .4; v.z = w.z; }      // the view stays with whoever fell, and watches the vehicle go
   for (const id in MODELS) if (id !== vid) seatRider(MODELS[id]);
-  rig.visible = mode !== 'show'; if (mode === 'show') { blob.visible = false; const p = drawShow(now, dt); v.x = p.x; v.y = p.y; v.z = p.z; }
-  else if (mode === 'title') { const a = now * .00016; const w = innerWidth > 800 ? 1.35 : 0; cam.position.set(v.x + Math.sin(a) * 5, v.y + 1.9, v.z + Math.cos(a) * 5); cam.up.set(0, 1, 0); cam.lookAt(v.x - Math.cos(a) * w, v.y + .7, v.z + Math.sin(a) * w); cam.fov = 45; }
+  rig.visible = mode !== 'show'; frUnshift(); if (mode === 'show') { blob.visible = false; const p = drawShow(now, dt); v.x = p.x; v.y = p.y; v.z = p.z; }
+  else if (mode === 'title') { const p = drawFront(v, now, dt); v.x = p.x; v.y = p.y; v.z = p.z; }
   else {
     aimCam(v, steep, CA, al, dt);
   }
@@ -101,5 +101,5 @@ function draw(al, now, dt) {
   sun.target.position.set(v.x, v.y, v.z); sun.position.set(v.x, v.y, v.z).add(sunDir);
   { const a = v.yaw, sx = Math.sin(a), cz = Math.cos(a); beam.position.set(v.x + sx * 3, v.y + 7, v.z + cz * 3); beam.target.position.set(v.x + sx * 13, v.y, v.z + cz * 13); }
   netDraw(performance.now(), dt); drawRacers(al, now, dt); if (splitOn()) for (const r of mates()) r.aim(al, dt); drawWeather(now, dt); const vs = views(); present(dt, vs, now * .001); drawViews(vs);
-  if (innerWidth <= 620 && (mode === 'title' || mode === 'pause')) { const e = document.querySelector(`#${mode} .see`), g = renderer.domElement, w = g.width, h = w * e.height / e.width; e.getContext('2d').drawImage(g, 0, (g.height - h) * (mode === 'title' ? .27 : .5), w, h, 0, 0, e.width, e.height); }      // the menu covers the view on an upright phone, so show the rider in it
+  if (innerWidth <= 620 && mode === 'pause') { const e = document.querySelector(`#${mode} .see`), g = renderer.domElement, w = g.width, h = w * e.height / e.width; e.getContext('2d').drawImage(g, 0, (g.height - h) * (mode === 'title' ? .27 : .5), w, h, 0, 0, e.width, e.height); }      // the menu covers the view on an upright phone, so show the rider in it
 }

@@ -5,7 +5,7 @@
    the right stick scrolls. The arrow keys do the same as the D-pad.
    ================================================================ */
 let navAt = null, navBox = null, navHeld = null, navNext = 0, navUsed = false;
-const panel = () => !$('tune').hidden && mode !== 'title' ? $('tune') : mode === 'title' ? $('title') : mode === 'pause' ? $('pause') : mode === 'show' && SHOW.phase === 'results' ? $('results') : null;
+const panel = () => !$('tune').hidden && mode !== 'title' ? $('tune') : mode === 'title' ? $('s-' + FRONT.at) : mode === 'pause' ? $('pause') : mode === 'show' && SHOW.phase === 'results' ? $('results') : null;
 const navList = p => [...p.querySelectorAll('button, input, summary')].filter(e => !e.disabled && e.type !== 'color' && e.type !== 'text' && !(e.tagName === 'INPUT' && e.type !== 'range') && e.offsetParent !== null);
 function navTo(e, p, quick) {
   document.querySelectorAll('.nav').forEach(q => q !== e && q.classList.remove('nav')); navAt = e; if (!e) return; e.classList.add('nav');
@@ -30,15 +30,16 @@ function navJump(p, d) {                                    // to the first cont
   const l = navList(p), heads = [...p.querySelectorAll('.rowname, h2, h3')].filter(e => e.offsetParent !== null), from = navHere(p), y = from ? boxOf(from, p).y : -1e9, firsts = [l[0], ...heads.map(h => l.find(e => h.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING))].filter((e, i, q) => e && q.indexOf(e) === i);
   const pick = d > 0 ? firsts.find(e => boxOf(e, p).y > y + 12) : firsts.filter(e => boxOf(e, p).y < y - 12).pop(); if (pick) { navTo(pick, p); sfx('nav'); }
 }
-function navBack() { if (!$('tune').hidden) { toggleTune(); return; } if (mode === 'pause') setMode(resumeTo); else if (mode === 'title') navTo($('start'), $('title')); else if (mode === 'show' && $('resmore').dataset.to === 'times') drawResults('times'); }
+function navBack() { if (!$('tune').hidden) { toggleTune(); return; } if (mode === 'pause') setMode(resumeTo); else if (mode === 'title') frBack(); else if (mode === 'show' && $('resmore').dataset.to === 'times') drawResults('times'); }
 /* Called every frame while a menu is up. Everything the controller presses is used up here, so nothing leaks into the race. */
 function stepMenu(inp, now) {
   const p = panel(), n = inp.nav; if (!p) return; document.body.classList.toggle('padded', inp.pad && navUsed || inp.pad);
+  if (mode === 'title') { if (FRONT.at === 'press' && (n.a || n.start)) { frPress(); n.a = n.start = false; } if (FRONT.at === 'riders') { stepRiders(inp, now); for (const h of HITS) inp[h] = false; inp.trick = null; return; } }
   if (inp.pad && !navHere(p) && !document.activeElement?.matches?.('input[type=text], .net input')) navTo(p.querySelector('button.go') || navList(p)[0], p, true);
   const dir = n.x ? (n.x > 0 ? 'r' : 'l') : n.y ? (n.y > 0 ? 'd' : 'u') : null;
   if (!dir) navHeld = null; else if (dir !== navHeld || now > navNext) { navNext = now + (dir !== navHeld ? 360 : navAt?.type === 'range' ? 60 : 105); navHeld = dir; navUsed = true; navMove(p, dir === 'r' ? 1 : dir === 'l' ? -1 : 0, dir === 'd' ? 1 : dir === 'u' ? -1 : 0); }
   if (n.scroll) p.scrollTop += n.scroll * 16; if (n.lb) navJump(p, -1); if (n.rb) navJump(p, 1);
   const was = mode; if (n.a) { const e = navHere(p); if (e && e.type !== 'range') { wakeAudio(); sfx('pick'); e.click(); const q = panel(); if (q === p) navHere(q); } } else if (n.b) navBack();
-  if (n.start && mode === was) { wakeAudio(); if (mode === 'title') restart(); else if (mode === 'pause') setMode(resumeTo); }
+  if (n.start && mode === was) { wakeAudio(); if (mode === 'title') { if (FRONT.at === 'press') frPress(); else { const e = navHere(p) || p.querySelector('button.go'); if (e && e.type !== 'range') e.click(); } } else if (mode === 'pause') setMode(resumeTo); }
   for (const h of HITS) if (h !== 'songHit' && !(h === 'confirm' && !navUsed)) inp[h] = false; inp.trick = null; if (mode !== was) { navTo(null); navBox = null; inp.accel = inp.brake = inp.drift = inp.cell = false; }
 }

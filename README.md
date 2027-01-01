@@ -17,6 +17,10 @@ After changing any file, raise `VERSION` in `index.html` (and the `?v=` number o
 1. Put the MP3 in `songs/`, for example `songs/new-song.mp3`.
 2. Add a line to `TRACKS` in `js/music.js`, with `file: 'new-song'`. `loop` is the stretch that repeats, in seconds.
 
+## Adding a cup or a track picture
+
+Cups and tracks are listed in `CUPS` near the top of `js/front.js`. Put a picture in `img/` and give the track `pic: 'img/your-picture.jpg'`. A track without one shows the under construction card.
+
 ## What is where in js/
 
 | File | What it holds |
@@ -34,6 +38,7 @@ After changing any file, raise `VERSION` in `index.html` (and the `?v=` number o
 | `split` | split screen: extra players, their views, dials and menu |
 | `map` | the map in the corner |
 | `hud` | the painted clock, lap count and place |
+| `front` | title screen, main menu, cups, character select, event options |
 | `menu` | moving round the menus with a controller |
 | `kicks` | kicking a racer off, the fall, and getting back on |
 | `acting` | waiting around, tempers, panics and D-pad taunts |

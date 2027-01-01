@@ -40,8 +40,8 @@ function recover() {
   snapCam();
 }
 function setMode(m) {
-  if (m === 'pause') resumeTo = mode;
-  mode = m; $('title').hidden = m !== 'title'; $('pause').hidden = m !== 'pause'; $('hud').hidden = m === 'title' || m === 'show'; if (m === 'pause') { drawRaceMenu(); drawRules(); }
+  if (m === 'pause') { resumeTo = mode; if (typeof FRONT !== 'undefined') $('syshome').append($('sysopts')); }
+  if (mode === 'title' && m !== 'title') dropFront(); mode = m; if (typeof FRONT !== 'undefined') frSong(); $('title').hidden = m !== 'title'; $('pause').hidden = m !== 'pause'; $('hud').hidden = m === 'title' || m === 'show'; if (m === 'pause') { drawRaceMenu(); drawRules(); }
   $('big').style.visibility = m === 'pause' ? 'hidden' : ''; if (m === 'pause') drawRemap();
   if (m !== 'title') document.activeElement?.blur?.();
   TC.clear(); drawTouch(); mixMusic(); if (net.room) netSend(performance.now(), true);
@@ -54,10 +54,10 @@ const IDLE = { stick: 0, pitch: 0, accel: false, brake: false, drift: false };
 function startResult(h) { return h > 116 ? 'burn' : h >= 100 ? 70 : h >= 88 ? 55 : h >= 74 ? 45 : h >= 58 ? 30 : h >= 42 ? 20 : h >= 26 ? 10 : 0; }
 
 function tick(inp) {
-  frame++; if (mode !== 'pause') stepActs(inp); if (inp.songHit && (mode === 'title' || mode === 'pause')) { nextSong(); return; }
+  frame++; if (mode !== 'pause') stepActs(inp); if (inp.songHit && mode === 'pause') { nextSong(); return; }
   if (mode === 'show') return;
   if (RACE.phase === 'photo') { photoStep(); if (RACE.phase === 'photo') { stepKart(pilotInput()); unbreak(); stepCam(IDLE); } return; }
-  if (mode === 'title') { if (inp.confirm) { wakeAudio(); restart(); } return; }
+  if (mode === 'title') { if (inp.confirm && FRONT.at === 'press') frPress(); return; }
   if (inp.menu && RACE.online && mode === 'count') inp.menu = false;
   if (inp.menu) { setMode(mode === 'pause' ? resumeTo : 'pause'); return; }
   if (mode === 'pause') { if (!inHeat() || resumeTo !== 'race') return; inp = { ...IDLE }; }      // friends race on, so the world does not stop: you just coast

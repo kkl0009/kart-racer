@@ -28,7 +28,7 @@ let capture = null, padError = false, padWas = [], padObj = null, rsWas = false,
 function readPad() {
   let list = [];
   try { list = [...navigator.getGamepads()].filter(Boolean).map(readable); padError = false; } catch { padError = true; }
-  if (splitOn()&& mode !== 'pause') return padObj = seatPads()[0];      // split screen: everyone keeps their own
+  if (splitOn()&& mode !== 'pause' || mode === 'title' && seats > 1 && FRONT.at === 'riders') return padObj = seatPads()[0];      // split screen: everyone keeps their own
   // prefer whichever pad is being touched
   padObj = list.find(p => p.connected && p.buttons.some(b => b.pressed)) || list.find(p => p.connected && p.index === padObj?.index) || list.find(p => p.connected && p.mapping === 'standard') || list[0] || null;
   return padObj;
@@ -83,16 +83,16 @@ addEventListener('keydown', e => {
   wakeAudio(); setTouch(false);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace'].includes(e.code)) { if (!(e.code === 'Space' && e.target.matches?.('button') && mode !== 'race')) e.preventDefault(); }
   if (!e.repeat) { down.add(e.code); if (!(e.code === 'Enter' && e.target.matches?.('button'))) hit.add(e.code); }
-  if (e.code === 'KeyV' && !e.repeat) cycle(1);
-  if (e.code === 'KeyG' && !e.repeat) cycleRoad(1);
-  if (e.code === 'KeyN' && !e.repeat) setWx();
-  if (e.code === 'KeyY' && !e.repeat) setTod();
-  if (e.code === 'KeyB' && !e.repeat) setHaz('all');
+  if (e.code === 'KeyV' && !e.repeat && mode !== 'title') cycle(1);
+  if (e.code === 'KeyG' && !e.repeat && mode !== 'title') cycleRoad(1);
+  if (e.code === 'KeyN' && !e.repeat && mode !== 'title') setWx();
+  if (e.code === 'KeyY' && !e.repeat && mode !== 'title') setTod();
+  if (e.code === 'KeyB' && !e.repeat && mode !== 'title') setHaz('all');
   if (e.code === 'KeyT' && !e.repeat && mode !== 'title') toggleTune();
   if (e.code === 'KeyH' && !e.repeat) $('tele').hidden = !$('tele').hidden;
   if (e.code === 'KeyM' && !e.repeat) toggleMute();
   if (e.code === 'KeyU' && !e.repeat) toggleMusic();
-  if (e.code === 'KeyO' && !e.repeat) nextSong();
+  if (e.code === 'KeyO' && !e.repeat && mode !== 'title') nextSong();
 });
 addEventListener('keyup', e => down.delete(e.code));
 document.addEventListener('visibilitychange', () => { if (document.hidden && (mode === 'race' || mode === 'count')) setMode('pause'); });
