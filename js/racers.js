@@ -43,10 +43,10 @@ function poseState() { let a = null; if (k.wall > .01 && k.wv) { wallTilt(k.yaw,
 class Racer {
   constructor(c) {
     this.c = c; this.v = c.v; this.k = { npc: true }; this.P = {}; const set = VEHICLES[c.v].set; for (const g of Object.values(TUNING)) for (const r of g) this.P[r[0]] = set[r[0]] ?? r[2]; this.top = this.P.topSpeed;
-    this.g = new Ghost(c.name, true); this.g.color = c.suit[0]; this.g.paint = { main: c.paint[0], accent: c.paint[1] }; this.g.build(c.v, cleanLook({ body: c.body, main: c.suit[0], accent: c.suit[1] })); this.g.label(c.name); bake(this.g.m);
+    const solid = !(TRIAL.on && this.constructor === Stand); this.g = new Ghost(c.name, solid); this.g.color = c.suit[0]; this.g.paint = { main: c.paint[0], accent: c.paint[1] }; this.g.build(c.v, cleanLook({ body: c.body, main: c.suit[0], accent: c.suit[1] })); this.g.label(c.name); if (solid) bake(this.g.m);
     this.shade = blob.clone(); this.shade.material = blob.material.clone(); scene.add(this.shade); this.big = 1;
   }
-  dispose() { seatRider(this.g.m); this.g.drop(); scene.remove(this.shade); this.shade.material.dispose(); }
+  dispose() { this.twin?.drop(); this.twin = null; seatRider(this.g.m); this.g.drop(); scene.remove(this.shade); this.shade.material.dispose(); }
   line(i, n) {                                              // onto the grid
     const [s, l] = gridSpot(i); this.drive(() => { resetKart(s, l); k.nos = rnd(0, 40); });
     Object.assign(this, { prog: ahead(s), was: s, lane: l, wander: rnd(0, 9), nextLook: i * 2, holding: 0, ask: null, react: 8, stuck: 0, plan: null, planAt: -1, err: {}, lap: 0, rev: [20, 30, 45, 55, 70, 0][Math.random() * 6 | 0], prev: null, cur: null, dare: 200, glideFor: 0, slack: 0 }); this.state(); this.state();
@@ -150,7 +150,7 @@ class Racer {
   }
   show(v, c, now, dt) {
     const g = this.g, far = viewDist(v.x, v.y, v.z); g.root.visible = far < (coarse ? 130 : 230); this.shade.visible = false; if (!g.root.visible) { seatRider(g.m); return; } g.show(v, c, now, dt);
-    const casts = !coarse && far < 26; if (casts !== this.casts) { this.casts = casts; g.m.root.traverse(o => { if (o.isMesh) o.castShadow = casts; }); }      // real shadows close up, a soft spot further away
+    const casts = !coarse && far < 26 && g.solid; if (casts !== this.casts) { this.casts = casts; g.m.root.traverse(o => { if (o.isMesh) o.castShadow = casts; }); }      // real shadows close up, a soft spot further away
     if (g.tag) g.tag.visible = far < 45 && !c.down; const q = ground(v.x, v.z), hi = v.y - q.h; if (far < 90 && !q.pit && !q.pipe && (!this.casts || hi > .15)) { this.shade.visible = true; this.shade.position.set(v.x, q.h + .06, v.z); this.shade.scale.setScalar(1.05 - Math.min(.4, hi * .08)); }
   }
 }
@@ -158,8 +158,8 @@ class Racer {
 let pace = 0; const racing = () => RACE.on && RACE.cpus > 0;
 const cast = () => [...mateCast(), ...(racing() ? CREW.slice(0, RACE.cpus) : [])], keyOf = c => c.key || c.name; let castKey = '';
 function fieldRacers() {                                    // make or remove riders until the right ones are there: extra players first, then CPUs
-  const far1 = !boss() || inHeat() && racers.some(r => r.k.far), want = cast(), key = far1 + want.map(keyOf).join(); if (key === castKey && racers.length === want.length) return; castKey = key; const old = racers; racers = want.map(c => {
-    const Kind = far1 && !(boss() && c.seat) ? Stand : c.seat ? Mate : Racer, i = old.findIndex(r => r && r.constructor === Kind && keyOf(r.c) === keyOf(c)); if (i < 0) return new Kind(c); const r = old[i]; old[i] = null; return r; }); for (const r of old) r?.dispose();
+  const far1 = !boss() || inHeat() && racers.some(r => r.k.far), want = cast(), key = far1 + '|' + TRIAL.on + want.map(keyOf).join(); if (key === castKey && racers.length === want.length) return; castKey = key; const old = racers; racers = want.map(c => {
+    const Kind = far1 && !(boss() && c.seat) ? Stand : c.seat ? Mate : Racer, i = old.findIndex(r => r && r.constructor === Kind && keyOf(r.c) === keyOf(c) && (Kind !== Stand || !!r.g.solid === !TRIAL.on)); if (i < 0) return new Kind(c); const r = old[i]; old[i] = null; return r; }); for (const r of old) r?.dispose();
 }
 /* rows of three, each lane a little behind the one beside it. You are always in the middle lane, about half way back */
 const gridSpot = n => { const row = n / 3 | 0, col = n % 3; return [N - 5 - row * 8.6 - (col === 1 ? 0 : col === 0 ? 2.2 : 4.4), (col - 1) * 6.2]; };
@@ -170,7 +170,7 @@ function gridAll() {                                        // RACE.grid lists t
 function stepRacers() {
   fieldRacers(); for (const r of racers) if (!r.cur && !r.sample) r.arrive?.();
   myProg += ahead(k.s - myWas); myWas = k.s; RACE.stamp = t0 - acc; stepRivals(); pace = peoplesPace();
-  const waiting = mode === 'count'; for (const r of racers) r.step(waiting); if (!waiting) jostle();
+  const waiting = mode === 'count'; for (const r of racers) r.step(waiting); if (!waiting && !TRIAL.on) jostle();
 }
 function goRacers() { for (const r of racers) if (r.mate) r.go(); else if (!r.k.far) r.drive(() => { k.revving = 0; if (r.rev) boost('pad', r.rev); else { k.spin = 40; k.burn = 60; } }); }      // one now and then smokes the start
 let knocked = 0;

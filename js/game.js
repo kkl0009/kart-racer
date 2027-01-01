@@ -7,10 +7,15 @@ let camS = { x: 0, y: 0, z: 0, yaw: 0, lx: 0, ly: 0, lz: 0, fov: P.fov, ky: 0, b
 const GATES = 8;
 function snapCam() { camS.oy = camS.op = 0; camS.yaw = k.yaw; camS.ky = k.y; }
 function setVehicle(id) {
-  if (id === vid || !VEHICLES[id]) return; if (inHeat()) { note('Locked during a race', '#fff8e8'); return; }
+  if (id === vid || !VEHICLES[id]) return; if (!mayDress()) { note('Not during an event', '#fff8e8'); return; }
   vid = id; VH = VEHICLES[id]; save('skidloop.vehicle', id); loadParams(); showModel(); best = load(bestKey(), null); drawTune(); drawPick(); drawKeys(); drawRider(); worn = dressed();
-  if (mode === 'title') resetKart(); else restart();
-  snapCam(); snap();
+  if (mode === 'title') { resetKart(); snapCam(); } else swapRide(); snap();
+}
+const mayDress = () => mode === 'title' || evMode().id === 'roam' && !RACE.on;
+/* a new vehicle under you without going anywhere: same spot, same speed */
+function swapRide() {
+  if (k.down || k.out || !Number.isFinite(k.speed)) { resetKart(k.s, clamp(k.l, -HALF, HALF)); snapCam(); return; } const was = { s: k.s, l: k.l, x: k.x, y: k.y, z: k.z, vy: k.vy, yaw: k.yaw, dir: k.dir, grounded: k.grounded, air: k.air, launch: k.launch, speed: clamp(k.speed, -P.topSpeed, P.topSpeed), surf: k.surf, glide: k.glide, open: k.open, pipe: k.pipe };
+  if (was.pipe) { resetKart(was.s, clamp(was.l, -HALF, HALF)); return; } resetKart(was.s, was.l); Object.assign(k, was);
 }
 function setRoad(id) {
   if (id === road || (id !== 'mixed' && !SURF[id]) || !mayChange()) return;
@@ -40,8 +45,8 @@ function recover() {
   snapCam();
 }
 function setMode(m) {
-  if (m === 'pause') { resumeTo = mode; if (typeof FRONT !== 'undefined') $('syshome').append($('sysopts')); }
-  if (mode === 'title' && m !== 'title') dropFront(); mode = m; if (typeof FRONT !== 'undefined') frSong(); $('title').hidden = m !== 'title'; $('pause').hidden = m !== 'pause'; $('hud').hidden = m === 'title' || m === 'show'; if (m === 'pause') { drawRaceMenu(); drawRules(); }
+  if (m === 'pause') { resumeTo = mode; navAt = navBox = null; if (typeof FRONT !== 'undefined') $('syshome').append($('sysopts')); }
+  if (mode === 'title' && m !== 'title') dropFront(); if (m === 'title') clearFx(); mode = m; if (m !== 'race' && m !== 'count') toggleStats(false); pauseParts(); if (typeof FRONT !== 'undefined') frSong(); $('title').hidden = m !== 'title'; $('pause').hidden = m !== 'pause'; $('hud').hidden = m === 'title' || m === 'show'; if (m === 'pause') { drawRaceMenu(); drawRules(); }
   $('big').style.visibility = m === 'pause' ? 'hidden' : ''; if (m === 'pause') drawRemap();
   if (m !== 'title') document.activeElement?.blur?.();
   TC.clear(); drawTouch(); mixMusic(); if (net.room) netSend(performance.now(), true);
@@ -60,8 +65,8 @@ function tick(inp) {
   if (mode === 'title') { if (inp.confirm && FRONT.at === 'press') frPress(); return; }
   if (inp.menu && RACE.online && mode === 'count') inp.menu = false;
   if (inp.menu) { setMode(mode === 'pause' ? resumeTo : 'pause'); return; }
-  if (mode === 'pause') { if (!inHeat() || resumeTo !== 'race') return; inp = { ...IDLE }; }      // friends race on, so the world does not stop: you just coast
-  if (inp.again) { restart(); return; }
+  if (inp.again) toggleStats(); drawStats(); if (mode === 'pause') { if (!inHeat() || resumeTo !== 'race') return; inp = { ...IDLE }; }      // friends race on, so the world does not stop: you just coast
+  if (inp.redo) { restart(); return; }
   if (mode === 'count') {
     count--; const n = Math.ceil(count / 60), big = $('big');
     rev = inp.accel ? rev + 1 : 0;
@@ -69,7 +74,7 @@ function tick(inp) {
     else big.textContent = '';
     stepKart(IDLE); k.speed = 0; k.revving = rev; stepRacers();
     if (count <= 0) {
-      setMode('race'); RACE.phase = 'run'; RACE.t = 0; big.textContent = 'Go'; sfx('beep', 880); k.goT = 45; k.revving = 0; goRacers();
+      setMode('race'); RACE.phase = TRIAL.on ? 'trial' : 'run'; RACE.t = 0; big.textContent = 'Go'; sfx('beep', 880); k.goT = 45; k.revving = 0; goRacers();
       const r = startResult(rev); if (r === 'burn') { k.spin = 55; k.burn = 70; note('Too early', '#ffb59a'); } else if (r) { boost('pad', r); note(r === 70 ? 'Perfect start' : 'Start boost', '#ffd23f'); }
     }
   } else {
@@ -79,7 +84,7 @@ function tick(inp) {
     const on = k.surf; motor.gas = inp.accel ? 1 : 0; motor.brake = inp.brake && !inp.accel ? 1 : 0; if (k.down) motor.gas = motor.brake = 0; if (inp.kickHit) kick(inp.stick < -.3 ? 'left' : 'right'); stepKick(); stepKart(inp); stepCheer(); stepNitro(); unbreak(); stepRacers(); raceStep(); lapT++;
     if (road === 'mixed' && k.surf !== on && k.grounded && !k.feat && ALL[k.surf] && k.surf !== shownSurf) { shownSurf = k.surf; if (!noteT) note(ALL[k.surf].name, '#fff8e8'); }
     const sec = Math.floor(k.s / N * GATES);
-    if (Math.abs(k.l) < HALF + 1) { if (sec === gate + 1 || (gate === 0 && sec === 2)) gate = sec; else if (sec === 0 && gate === GATES - 1) { gate = 0; last = lapT; if (!mixedLap && (!best || lapT < best)) { best = lapT; save(bestKey(), best); note('Best lap', '#ffd23f'); } lap++; lapT = 0; mixedLap = false; } }
+    if (TRIAL.on) ; else if (Math.abs(k.l) < HALF + 1) { if (sec === gate + 1 || (gate === 0 && sec === 2)) gate = sec; else if (sec === 0 && gate === GATES - 1) { gate = 0; last = lapT; if (me.stat && !RACE.on) { me.stat.laps++; me.stat.bestLap = Math.min(me.stat.bestLap || 1e9, lapT); } if (!mixedLap && (!best || lapT < best)) { best = lapT; save(bestKey(), best); note('Best lap', '#ffd23f'); } lap++; lapT = 0; mixedLap = false; } }
   }
   stepFx(); stepCam(inp);
   if (noteT) noteT--;

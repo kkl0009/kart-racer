@@ -20,16 +20,17 @@ const bottleArt = (() => {
   const n = BOTTLES.length, set = m => { const o = new THREE.InstancedMesh(m.geometry, m.material, n); o.frustumCulled = false; o.castShadow = true; o.material.userData.clear = true; scene.add(o); return o; };
   const halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, map: canvasTex(128, 128, c => { mist(c, 64, 64, 64, '#3f7bff', .75); c.strokeStyle = '#a8e6ff'; c.lineWidth = 4; c.beginPath(); c.arc(64, 64, 45, 0, 7); c.stroke(); }) }), n); halo.frustumCulled = false; halo.renderOrder = 3; scene.add(halo); return { a: set(paint), b: set(caps), halo };
 })();
+const backOf = (b, i) => TRIAL.on ? k.bots?.[i] || 0 : b.back;      // in a time trial everyone has their own set
 function stepNitro() {                                     // after the physics step: burn effects and pick-ups
   for (let i = 0; i < BOTTLES.length; i++) {
-    const b = BOTTLES[i]; if (b.back > frame || !bottleOk[i]) continue; const r = b.big ? 2.3 : 1.75; if (Math.abs(b.x - k.x) > r || Math.abs(b.z - k.z) > r || Math.abs(b.y + .5 - k.y - .5) > 2.2 || k.out) continue;
-    b.back = frame + P.nosBack * 60; const add = b.big ? P.nosBig : P.nosSmall; k.nos = Math.min(100, k.nos + add); sfx('bottle', b.big ? 2 : 1); rumble(b.big ? 160 : 70, .15, .5); if (b.big) note('Big bottle', '#7fd4ff');
+    const b = BOTTLES[i]; if (backOf(b, i) > frame || !bottleOk[i]) continue; const r = b.big ? 2.3 : 1.75; if (Math.abs(b.x - k.x) > r || Math.abs(b.z - k.z) > r || Math.abs(b.y + .5 - k.y - .5) > 2.2 || k.out) continue;
+    if (TRIAL.on) (k.bots ||= {})[i] = frame + P.nosBack * 60; else b.back = frame + P.nosBack * 60; if (k.stat && !k.stat.done) k.stat.bottles++; const add = b.big ? P.nosBig : P.nosSmall; k.nos = Math.min(100, k.nos + add); sfx('bottle', b.big ? 2 : 1); rumble(b.big ? 160 : 70, .15, .5); if (b.big) note('Big bottle', '#7fd4ff');
     burst(b.x, b.y + .7, b.z, 0x7fc8ff, b.big ? 2.2 : 1.4, 16); for (let j = 0; j < (b.big ? 22 : 11); j++) spark(b.x, b.y + .6, b.z, Math.sin(k.dir) * k.speed * .35 + (Math.random() - .5) * 8, Math.cos(k.dir) * k.speed * .35 + (Math.random() - .5) * 8, j % 2 ? 0x9fe6ff : 0x7a5bff, .8, 1.3);
   }
 }
 function drawBottles(t) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = V(0, 1, 0); BOTTLES.forEach((b, i) => {
-    const on = bottleOk[i] && b.back <= frame, grow = on ? smooth(Math.min(1, (frame - b.back) / 18)) : 0, s = (b.big ? 2.05 : 1.35) * grow, y = b.y + .28 + Math.sin(t * 2.2 + i) * .09; m4.compose(V(b.x, y, b.z), q.setFromAxisAngle(Y, t * 1.7 + i), V(s, s, s)); bottleArt.a.setMatrixAt(i, m4); bottleArt.b.setMatrixAt(i, m4);
+    const on = bottleOk[i] && backOf(b, i) <= frame, grow = on ? smooth(Math.min(1, (frame - backOf(b, i)) / 18)) : 0, s = (b.big ? 2.05 : 1.35) * grow, y = b.y + .28 + Math.sin(t * 2.2 + i) * .09; m4.compose(V(b.x, y, b.z), q.setFromAxisAngle(Y, t * 1.7 + i), V(s, s, s)); bottleArt.a.setMatrixAt(i, m4); bottleArt.b.setMatrixAt(i, m4);
     const h = s * (1.55 + .1 * Math.sin(t * 4 + i)); bottleArt.halo.setMatrixAt(i, m4.compose(V(b.x, y + .42 * s, b.z), cam.quaternion, V(h, h, h))); });
   for (const o of [bottleArt.a, bottleArt.b, bottleArt.halo]) o.instanceMatrix.needsUpdate = true;
 }

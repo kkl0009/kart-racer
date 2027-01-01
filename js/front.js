@@ -14,7 +14,7 @@
 const MODES = [
   { id: 'gp', name: 'Grand Prix', col: SPRAY.acid, kind: 'race', say: 'One cup, four races. Points for every finish, and the most points after the last race takes the cup.' },
   { id: 'versus', name: 'Versus Race', col: SPRAY.pink, kind: 'race', say: 'Pick a track, pick the laps, and settle it.' },
-  { id: 'trial', name: 'Time Trial', col: SPRAY.cyan, kind: 'race', alone: true, say: 'No CPU riders. Just you, the clock, and anyone you brought.' },
+  { id: 'trial', name: 'Time Trial', col: SPRAY.cyan, kind: 'open', trial: true, say: 'As many laps as you want. Your best one goes on the board, and comes back as a ghost to chase.' },
   { id: 'free', name: 'Freestyle', col: SPRAY.orange, kind: 'open', draft: true, say: 'Tricks are all that count.' },
   { id: 'battle', name: 'Battle', col: SPRAY.red, kind: 'open', draft: true, say: 'Kick first, apologise never.' },
   { id: 'remix', name: 'Remix', col: SPRAY.violet, kind: 'open', draft: true, say: 'The usual rules, taken apart.' },
@@ -24,6 +24,9 @@ const CUPS = Array.from({ length: 8 }, (_, c) => ({ name: 'Cup ' + (c + 1), col:
 const LEVELS = [['Easy', false], ['Normal', true], ['Hard', false], ['Brutal', false]], GP_LAPS = 3, POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];      // difficulties other than Normal are still to come
 const FRONT = { at: 'press', mode: 0, cup: 0, track: 0, ev: 0, race: 0, cpus: null, in: 0, late: 0, ready: [false, false, false, false], row: [0, 0, 0, 0], since: 0, pts: [], hot: null, nav: [{}, {}, {}, {}], key: '', list: '', was: null };
 const evMode = () => MODES[FRONT.mode], evCup = () => CUPS[FRONT.cup], evTrack = () => evCup().tracks[evMode().id === 'gp' ? FRONT.race : FRONT.track], isGP = () => evMode().id === 'gp';
+/* who may pick the sky: a cup and a time trial always run on a clear day */
+const skyFree = () => !isGP() && !evMode().trial, skyWas = (key, l, d) => { const v = load('skidloop.' + key, d); return v === 'moving' && key === 'tod' || Object.hasOwn(l, v) ? v : d; };
+function frSky(on) { if (!boss()) return; const own = !on || skyFree(); useRules({ road: 'asphalt', haz: [], laps, cpus, wx: own ? skyWas('wx', WEATHER, 'clear') : 'clear', tod: own ? skyWas('tod', TIMES, 'day') : 'day' }); }
 const raceLaps = () => isGP() && FRONT.cpus !== null ? GP_LAPS : laps, raceCpus = () => FRONT.cpus === null ? Math.min(cpus, cpuRoom()) : FRONT.cpus;      // FRONT.cpus is set while an event is on, so a cup keeps its field
 const allReady = () => FRONT.ready.slice(0, seats).every(Boolean), frRoom = () => [...net.ghosts.values()].filter(g => g.name);
 
@@ -35,7 +38,7 @@ function frShow(at) {
   frDraw(); navTo(null); navBox = null; const s = $('s-' + at); s.scrollTop = 0; if (at !== 'riders' && (padObj || navUsed)) { const e = s.querySelector('[data-first]') || s.querySelector('button.go') || navList(s)[0]; if (e) navTo(e, s, true); } if (net.room) netSend(performance.now(), true);
 }
 /* out of an event and back to the menus */
-function frLeave(at) { FRONT.cpus = null; FRONT.in = 0; FRONT.ready.fill(false); if (!$('tune').hidden) toggleTune(); roam(); setMode('title'); resetKart(); snapCam(); snap(); frShow(at); }
+function frLeave(at) { FRONT.cpus = null; FRONT.in = 0; FRONT.ready.fill(false); if (!$('tune').hidden) toggleTune(); roam(); frSky(false); setMode('title'); resetKart(); snapCam(); snap(); frShow(at); }
 function frPress() { wakeAudio(); startMusic(); sfx('pick'); frShow(net.busy || net.room && !boss() ? 'wait' : 'main'); }
 function frPickMode(i) { FRONT.mode = i; frShow('players'); }
 function frPickCup(c) { FRONT.cup = c; FRONT.track = FRONT.race = 0; if (isGP()) frRiders(); else frShow('tracks'); }
@@ -49,10 +52,10 @@ function frBack() {
 }
 /* ---- starting and carrying on ---- */
 function frStart() {
-  wakeAudio(); FRONT.ev++; FRONT.race = 0; FRONT.pts = []; FRONT.in = 1; const m = evMode();
-  if (m.kind === 'open') { FRONT.cpus = null; frOpen(); return; } FRONT.cpus = m.alone ? 0 : Math.min(cpus, clamp(GRID - 1 - mateCast().length - friends().length, 0, CREW.length), cpuRoom()); startRace();
+  wakeAudio(); FRONT.ev++; FRONT.race = 0; FRONT.pts = []; FRONT.in = 1; frSky(true); const m = evMode();
+  if (m.kind === 'open') { FRONT.cpus = null; frOpen(); return; } FRONT.cpus = Math.min(isGP() ? CREW.length : cpus, clamp(GRID - 1 - mateCast().length - friends().length, 0, CREW.length), cpuRoom()); startRace();
 }
-function frOpen() { FRONT.in = 1; roam(); note(evMode().draft ? evMode().name + ': rules under construction' : evMode().name, SPRAY.acid); }
+function frOpen() { FRONT.in = 1; if (evMode().trial) { startTrial(); return; } roam(); if (evMode().draft) note(evMode().name + ': rules under construction', SPRAY.acid); }
 function frNext() {                                         // the big button on the results: the next race of the cup, or the same race again
   if (!isGP() || FRONT.cpus === null) { startRace(); return; } if ($('resagain').dataset.to === 'cup') { drawResults('cup'); return; }
   if (FRONT.race > 2) frLeave('cups'); else { FRONT.race++; startRace(); }
@@ -89,16 +92,21 @@ function frReady(i, on = !FRONT.ready[i]) { if (on === FRONT.ready[i]) return; F
 function frDrawRiders() {
   if (FRONT.at !== 'riders') return; const key = JSON.stringify([seats, FRONT.ready, FRONT.row, net.code, net.name, touchOn, Array.from({ length: seats }, (_, i) => lookOf(i)), seatPads().slice(0, seats).map(p => !!p)]); if (key === FRONT.key) return; FRONT.key = key;
   if (document.activeElement?.type === 'color') return; const box = $('ridercards'); box.style.setProperty('--n', seats); box.className = 'n' + seats;
-  box.innerHTML = Array.from({ length: seats }, (_, i) => { const q = lookOf(i), on = FRONT.ready[i], row = FRONT.row[i], cur = n => !touchOn && !on && row === n ? ' cur' : ''; return `<div class="rcard${on ? ' set' : ''}" data-i="${i}" style="--col:${SEAT_COL[i]}"><header><b>P${i + 1}</b><span></span></header>` + ROWS.map(([k1, name], n) => `<div class="rrow${cur(n)}" role="group" aria-label="${name}" data-row="${n}"><span>${name}</span>` + (n < 2 ? `<button data-k="${k1}" data-d="-1" aria-label="Previous ${name.toLowerCase()}">‹</button><output>${n ? (q.body === 'm' ? 'Masculine' : 'Feminine') : VEHICLES[q.v].name}</output><button data-k="${k1}" data-d="1" aria-label="Next ${name.toLowerCase()}">›</button>` : `<div class="dots">` + SUITS.map(([c, h]) => `<button data-k="${k1}" data-c="${h}" aria-label="${c}" title="${c}" aria-pressed="${q[k1] === h}" style="background:${h}"></button>`).join('') + `<input type="color" data-k="${k1}" value="${q[k1]}" aria-label="Any ${name.toLowerCase()} colour" title="Any colour"></div>`) + '</div>').join('') + `<button class="ok" data-ok>${on ? 'Ready!' : 'Ready'}</button>${i && !seatPads()[i] ? '<small>Turn on a controller</small>' : ''}</div>`; }).join('');
+  box.innerHTML = Array.from({ length: seats }, (_, i) => { const q = lookOf(i), on = FRONT.ready[i], row = FRONT.row[i], cur = n => !touchOn && (on ? n === 6 : row === n) ? ' cur' : ''; return `<div class="rcard${on ? ' set' : ''}" data-i="${i}" style="--col:${SEAT_COL[i]}"><header><b>P${i + 1}</b><span></span></header>` + ROWS.map(([k1, name], n) => `<div class="rrow${cur(n)}" role="group" aria-label="${name}" data-row="${n}"><span>${name}</span>` + (n < 2 ? `<button data-k="${k1}" data-d="-1" aria-label="Previous ${name.toLowerCase()}">‹</button><output>${n ? (q.body === 'm' ? 'Masculine' : 'Feminine') : VEHICLES[q.v].name}</output><button data-k="${k1}" data-d="1" aria-label="Next ${name.toLowerCase()}">›</button>` : `<div class="dots">` + SUITS.map(([c, h]) => `<button data-k="${k1}" data-c="${h}" aria-label="${c}" title="${c}" aria-pressed="${q[k1] === h}" style="background:${h}"></button>`).join('') + `<input type="color" data-k="${k1}" value="${q[k1]}" aria-label="Any ${name.toLowerCase()} colour" title="Any colour"></div>`) + '</div>').join('') + `<button class="ok${cur(6)}" data-ok>${on ? 'Ready!' : 'Ready'}</button>${!touchOn && seats > 1 && !seatPads()[i] ? `<small>${i ? 'Needs a controller to race' : 'Racing on the keyboard'}</small>` : ''}</div>`; }).join('');
   box.querySelectorAll('header span').forEach((e, i) => { e.textContent = VEHICLES[lookOf(i).v].about; });
 }
 $('ridercards').onclick = e => { const c = e.target.closest('.rcard'), b = e.target.closest('button'); if (!c || !b) return; const i = +c.dataset.i; if ('ok' in b.dataset) { wakeAudio(); frReady(i); return; } FRONT.row[i] = +b.closest('.rrow').dataset.row; if (b.dataset.d) turnRow(i, b.dataset.k, +b.dataset.d); else setOf(i, b.dataset.k, b.dataset.c); sfx('nav'); };
 $('ridercards').oninput = e => { if (e.target.type === 'color') setOf(+e.target.closest('.rcard').dataset.i, e.target.dataset.k, e.target.value); }; $('ridercards').onchange = e => { e.target.blur?.(); FRONT.key = ''; frDrawRiders(); };
-function padNav(i, now) { const p = seatPads()[i] || null, b = padDown(p), q = FRONT.nav[i], was = q.b || b, sx = p?.axes[0] || 0, sy = p?.axes[1] || 0, side = Math.abs(sx) > Math.abs(sy), sw = isSwitch(p); q.b = b; return { x: b[15] || side && sx > .55 ? 1 : b[14] || side && sx < -.55 ? -1 : 0, y: b[13] || !side && sy > .55 ? 1 : b[12] || !side && sy < -.55 ? -1 : 0, a: b[sw ? 1 : 0] && !was[sw ? 1 : 0], b: b[sw ? 0 : 1] && !was[sw ? 0 : 1] }; }
+function padNav(i, now) { const p = padFor(i), b = padDown(p), q = FRONT.nav[i], was = q.p === p?.index && q.b || b, sx = p?.axes[0] || 0, sy = p?.axes[1] || 0, side = Math.abs(sx) > Math.abs(sy), sw = isSwitch(p); q.b = b; q.p = p?.index; return { x: b[15] || side && sx > .55 ? 1 : b[14] || side && sx < -.55 ? -1 : 0, y: b[13] || !side && sy > .55 ? 1 : b[12] || !side && sy < -.55 ? -1 : 0, a: b[sw ? 1 : 0] && !was[sw ? 1 : 0], b: b[sw ? 0 : 1] && !was[sw ? 0 : 1] }; }
+/* too few controllers: once its own player is ready, a controller picks for the next player who has none */
+let lent = null;
+function lendPad() { const l = seatPads().slice(0, seats), need = l.findIndex((p, i) => !p && !FRONT.ready[i]), from = need < 0 ? -1 : l.findIndex((p, i) => p && FRONT.ready[i]); lent = from < 0 ? null : { to: need, from, pad: l[from] }; }
+const padFor = i => lent?.to === i ? lent.pad : lent?.from === i ? null : seatPads()[i] || null;
 function stepRiders(inp, now) {                             // everyone at this screen chooses at once, each with their own controller
+  lendPad();
   for (let i = 0; i < seats; i++) {
-    const n = i ? padNav(i, now) : inp.nav, q = FRONT.nav[i], dir = n.y ? (n.y > 0 ? 'd' : 'u') : n.x ? (n.x > 0 ? 'r' : 'l') : ''; if (!i && hit0.go && !document.activeElement?.matches?.('button, input')) n.a = true;
-    if (!dir) q.held = ''; else if (dir !== q.held || now > q.next) { q.next = now + (dir !== q.held ? 340 : 130); q.held = dir; if (!FRONT.ready[i]) { if (n.y) FRONT.row[i] = (FRONT.row[i] + n.y + ROWS.length) % ROWS.length; else turnRow(i, ROWS[FRONT.row[i]][0], n.x); sfx('nav'); frDrawRiders(); } }
+    const n = i || lent ? padNav(i, now) : { ...inp.nav }, q = FRONT.nav[i], dir = n.y ? (n.y > 0 ? 'd' : 'u') : n.x ? (n.x > 0 ? 'r' : 'l') : ''; if (!i && hit0.go && !document.activeElement?.matches?.('button, input')) n.a = true;
+    if (!dir) q.held = ''; else if (dir !== q.held || now > q.next) { q.next = now + (dir !== q.held ? 340 : 130); q.held = dir; if (!FRONT.ready[i]) { if (n.y) FRONT.row[i] = (FRONT.row[i] + n.y + ROWS.length + 1) % (ROWS.length + 1); else if (FRONT.row[i] < ROWS.length) turnRow(i, ROWS[FRONT.row[i]][0], n.x); sfx('nav'); frDrawRiders(); } }
     if (n.a) frReady(i, true); else if (n.b) { if (i) frReady(i, false); else frBack(); } if (FRONT.at !== 'riders') return;
   }
 }
@@ -124,12 +132,20 @@ function frDraw() {
   if (at === 'players') { drawSeats(); } if (at === 'cups') $('cupgrid').innerHTML = CUPS.map((c, i) => `<button class="cup" data-c="${i}" ${i === FRONT.cup ? 'data-first' : ''} style="--c:${c.col}"><i>${i + 1}</i><b>${c.name}</b><small>4 tracks${i ? ', under construction' : ''}</small></button>`).join('');
   if (at === 'tracks') $('trackgrid').innerHTML = evCup().tracks.map(card1).join('');
   if (at === 'riders') { FRONT.key = ''; frDrawRiders(); }
-  if (at === 'options') { const race = m.kind === 'race'; $('optlaps').hidden = !race || isGP(); $('optcpus').hidden = !race || !!m.alone; $('optlevel').hidden = !race || !!m.alone; $('optlevels').innerHTML = LEVELS.map(([n, on]) => `<button aria-pressed="${on}" ${on ? '' : 'disabled'}>${n}${on ? '' : ' <small>soon</small>'}</button>`).join(''); $('optnote').textContent = isGP() ? `${evCup().name}: four races of ${GP_LAPS} laps.` : m.draft ? `${m.name} has no rules yet. For now it opens the track for everyone to ride freely.` : m.id === 'roam' ? 'The track is open until you go back to the menu. Friends can drop in at any time.' : m.alone ? 'No CPU riders in a time trial.' : ''; drawRaceMenu(); drawField(); drawPick(); drawRules(); }
+  if (at === 'options') { const race = m.kind === 'race'; $('optlaps').hidden = !race || isGP(); $('optcpus').hidden = $('optlevel').hidden = !race || isGP(); $('optsky').hidden = !skyFree(); $('opttrial').hidden = $('nameline').hidden = !m.trial; if (m.trial) { $('boardname').value = net.name; drawGhostBtn(); drawBoard($('optboard')); } $('optlevels').innerHTML = LEVELS.map(([n, on]) => `<button aria-pressed="${on}" ${on ? '' : 'disabled'}>${n}${on ? '' : ' <small>soon</small>'}</button>`).join(''); $('optnote').textContent = isGP() ? `${evCup().name}: four races of ${GP_LAPS} laps against a full grid of ${GRID}. Difficulty comes later, with the cc classes.` : m.draft ? `${m.name} has no rules yet. For now it opens the track for everyone to ride freely.` : m.id === 'roam' ? 'The track is open until you go back to the menu. Friends can drop in at any time.' : m.trial ? 'Ride as many laps as you like. You start with half a tank of nitrous, and everyone else is only a ghost.' : ''; drawRaceMenu(); drawField(); drawPick(); drawRules(); }
   FRONT.list = ''; aboutN = -1;
 }
 const onTap = (id, sel, f) => { $(id).onclick = e => { const b = e.target.closest(sel); if (b) { wakeAudio(); sfx('pick'); f(b); } }; };
 $('modes').innerHTML = MODES.map((m, i) => `<button data-m="${i}" ${i ? '' : 'data-first'} style="--col:${m.col}">${m.name}</button>`).join('');
 onTap('modes', 'button', b => frPickMode(+b.dataset.m)); onTap('cupgrid', 'button', b => frPickCup(+b.dataset.c)); onTap('trackgrid', 'button', b => frPickTrack(+b.dataset.t)); $('modes').addEventListener('pointerover', e => { const b = e.target.closest('button'); if (b && e.pointerType === 'mouse') FRONT.hot = b; });
+/* one highlight, whoever is pointing: the mouse moves it only when the mouse itself moves */
+$('title').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !(e.movementX || e.movementY)) return; document.body.classList.remove('padded'); const b = e.target.closest('#modes button, .cup, .track'); if (b && b !== navAt) { document.querySelectorAll('.nav').forEach(q => q.classList.remove('nav')); navAt = b; b.classList.add('nav'); } });
+function drawGhostBtn() { document.querySelectorAll('[data-ghost]').forEach(b => { b.textContent = 'Best-lap ghost: ' + (TRIAL.ghost ? 'on' : 'off'); b.setAttribute('aria-pressed', TRIAL.ghost); }); }
+document.querySelectorAll('[data-ghost]').forEach(b => { b.onclick = () => { TRIAL.ghost = !TRIAL.ghost; save('skidloop.ghost', TRIAL.ghost); drawGhostBtn(); }; });
+/* the pause menu only offers what this mode lets you change */
+function pauseParts() { const open = evMode().id === 'roam' && !RACE.on, hints = $('hints'); $('proam').hidden = !open; $('opentune').hidden = !open; $('pghost').hidden = !TRIAL.on; $('restart').textContent = TRIAL.on ? 'Start again' : RACE.online && RACE.on ? 'Back to the road' : 'Restart'; $('recover').hidden = RACE.online && RACE.on; hints.querySelector('span').hidden = !open; drawGhostBtn(); if (open && mode === 'pause') { seatKey = ''; drawSeats(); } }
+$('boardname').onchange = e => { net.name = cleanName(e.target.value) || net.name; e.target.value = net.name; save('skidloop.name', net.name); drawBoard($('optboard')); drawNet(true); }; $('boardname').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('openstats').onclick = () => { setMode(resumeTo); toggleStats(true); }; $('statsclose').onclick = () => toggleStats(false);
 $('start').onclick = frPress; $('playersgo').onclick = () => { sfx('pick'); frShow('cups'); }; $('ridergo').onclick = () => frShow('options'); $('optgo').onclick = frStart; $('tojoin').onclick = () => frShow('join'); $('toset').onclick = () => frShow('settings'); $('waitleave').onclick = () => { netLeave(); frShow('main'); }; $('quit').onclick = () => { capture = null; if (net.room && !boss()) netLeave(); frLeave('main'); };
 document.querySelectorAll('[data-back]').forEach(e => { e.onclick = frBack; });
 /* ---- music: the theme belongs to the menus, your chosen song to the track ---- */
@@ -147,15 +163,16 @@ const jumps = () => { const l = FEATURES.filter(f => f.type === 'ramp' && !f.gli
 function drawReel(now, dt) {
   const R = REEL; R.t += dt; let c = CLIPS[R.i]; if (R.t > c.d) { const g = R.cast.get(c.c); if (g) g.root.visible = false; R.i = (R.i + 1) % CLIPS.length; R.t = 0; c = CLIPS[R.i]; }
   let g = R.cast.get(c.c); if (!g) { const w = CREW[c.c]; R.cast.set(c.c, g = frGhost(w.v, { body: w.body, main: w.suit[0], accent: w.suit[1] }, { main: w.paint[0], accent: w.paint[1] }, w.suit[0])); }
-  const l = jumps(), f = l[c.r % l.length], u = R.t / c.d, s0 = f.s + f.len, s = s0 + c.len * (u * 1.04 - .06), e = clamp(u, 0, 1), p = place((s + N) % N, f.l), t = at((s + N) % N), base = place(s0 % N, f.l).y + .9, y = base + c.up * 4 * e * (1 - e) * .86 + .4, yaw = Math.atan2(t.tx, t.tz), air = (u - .1) / .74;
-  const v = { ...REST_POSE, x: p.x, y, z: p.z, yaw, pitch: -.34 * (1 - 2 * e), speed: 55, turn: Math.sin(u * 5) * .3, open: c.wing ? 1 : 0, p: clamp(air, 0, 1) }; g.show(v, { k: 0, d: 0, tr: air > 0 && air < 1 ? (c.wing ? 'g' : '') + c.tr : '', al: 1 }, now, dt);
+  const l = jumps(), f = l[c.r % l.length], u = R.t / c.d, s0 = f.s + f.len, run = c.cam === 'low' ? 1 : Math.min(f.len, 6), s = s0 - run + (c.len + run) * u, e = clamp((s - s0) / c.len, 0, 1), air1 = s > s0, p = place((s + N) % N, f.l), t = at((s + N) % N), hAt = q => { const z = place((q + N) % N, f.l); return ground(z.x, z.z).h; };
+  const lip = hAt(s0 - .25), end = hAt(s0 + c.len), up = Math.max(c.up, (lip - hAt(s0 - 2.25)) / 2 * c.len / 4), arc = q => lip + (end - lip) * q + up * 4 * q * (1 - q), y = (air1 ? arc(e) + .06 : hAt(s)) , yaw = Math.atan2(t.tx, t.tz), slope = air1 ? (end - lip + up * 4 * (1 - 2 * e)) / c.len : (hAt(s + .6) - hAt(s - .8)) / 1.4, air = (e - .13) / .72;      // up the ramp on its wheels, then off the lip the way the ramp points
+  const v = { ...REST_POSE, x: p.x, y, z: p.z, yaw, pitch: -Math.atan(slope) * (air1 ? lerp(1, .55, smooth(e * 4)) : 1), speed: 55, turn: air1 ? Math.sin(u * 5) * .3 : 0, open: c.wing ? smooth(e * 5) * (1 - smooth((e - .93) * 15)) : 0, p: clamp(air, 0, 1) }; g.show(v, { k: air1 ? 0 : 1, d: 0, tr: air > 0 && air < 1 ? (c.wing ? 'g' : '') + c.tr : '', al: 1 }, now, dt);
   const mid = s0 + c.len * .5, at3 = (ds, dl, h) => { const q = place((mid + ds + N) % N, f.l + dl); return V(q.x, q.y + h, q.z); }, side = R.i % 2 ? 1 : -1; cam.up.set(0, 1, 0);
   if (c.cam === 'side') cam.position.copy(at3(3, 8.5 * side, 1.6)); else if (c.cam === 'low') cam.position.copy(at3(c.len * .5 + 5 - u * 2, 2.6 * side, .7)); else if (c.cam === 'wing') { const a = yaw + Math.PI + .7 * side - u * .5; cam.position.set(v.x + Math.sin(a) * 8.5, y + 2.2, v.z + Math.cos(a) * 8.5); } else { const a = yaw + side * (.6 + u * 1.7); cam.position.set(v.x + Math.sin(a) * 5.2, y + .5 - u, v.z + Math.cos(a) * 5.2); }
-  cam.lookAt(v.x, y + (c.wing ? 1.7 : .8), v.z); if (cam.aspect > 1) shiftView(-.1, -.04); cam.fov = (c.cam === 'side' ? 44 : c.cam === 'low' ? 40 : 50) * (cam.aspect < 1 ? 1.35 : 1); return v;
+  cam.position.y = Math.max(cam.position.y, ground(cam.position.x, cam.position.z).h + .7); cam.lookAt(v.x, y + (c.wing ? 1.7 : .8), v.z); if (cam.aspect > 1) shiftView(-.1, -.04); cam.fov = (c.cam === 'side' ? 44 : c.cam === 'low' ? 40 : 50) * (cam.aspect < 1 ? 1.35 : 1); return v;
 }
 /* the riders being chosen, side by side, each above their own card */
 function drawLine(now, dt) {
-  const n = seats, L = FRONT.line ||= [], p0 = place(8, 0), t = at(8), fx1 = t.tx, fz = t.tz, narrow = cam.aspect < 1, fov = 26, tan1 = Math.tan(fov * DEG / 2), D = Math.max(narrow ? 11 : 10.5, n * 1.5 / (tan1 * cam.aspect)), halfW = tan1 * D * cam.aspect, face = Math.atan2(fx1, fz);
+  const n = seats, L = FRONT.line ||= [], p0 = V(GARAGE.x, 0, 0), fx1 = 0, fz = 1, narrow = cam.aspect < 1, fov = 26, tan1 = Math.tan(fov * DEG / 2), D = Math.max(narrow ? 11 : 10.5, n * 1.5 / (tan1 * cam.aspect)), halfW = tan1 * D * cam.aspect, face = Math.atan2(fx1, fz);
   for (let i = 0; i < 4; i++) { const q = i < n ? lookOf(i) : null, key = q && JSON.stringify(q); let o = L[i]; if (o && o.key !== key) { o.g.drop(); o = L[i] = null; } if (q && !o) o = L[i] = { key, cheer: FRONT.ready[i] ? 1 : 0, g: frGhost(q.v, q, { main: q.p1, accent: q.p2 }, q.main) }; if (!o) continue;
     const X = ((i + .5) / n * 2 - 1) * halfW, x = p0.x - fz * X * -1, z = p0.z + fx1 * X * -1, h = (now - o.cheer) / 1500, on = o.cheer && h < 1; o.g.show({ ...REST_POSE, x, y: p0.y, z, yaw: face - .55 + Math.sin(now * .0005 + i) * .35, p: on ? clamp(h, 0, 1) : 0 }, { k: 1, d: 0, tr: on ? 'C:' + (i % 2 ? 4 : 1) : '', al: 1 }, now, dt); }
   cam.up.set(0, 1, 0); cam.position.set(p0.x + fx1 * D, p0.y + 1.7, p0.z + fz * D); cam.lookAt(p0.x, p0.y + .95, p0.z); cam.fov = fov; shiftView(innerHeight <= 480 ? .24 : 0, innerHeight <= 480 ? 0 : narrow ? .2 : .235); return { x: p0.x, y: p0.y, z: p0.z };

@@ -13,20 +13,21 @@
 const LAPS = [1, 2, 3, 5, 10]; let laps = load('skidloop.laps', 3); if (!LAPS.includes(laps)) laps = 3;
 const RACE = { on: false, phase: 'roam', cpus: 0, grid: [], stamp: 0, laps, t: 0, wait: 0, seq: 0, id: '', online: false, ents: new Map(), order: [] };
 const fresh = () => ({ n: 0, lastT: 0, splits: [], fin: null, tape: [], was: 0 }); let mine = fresh();
-const newStats = () => ({ wipe: 0, spins: 0, boost: 0, drift: 0, tricks: 0, score: 0, kicks: 0, air: 0, top: 0 }), STATS = ['wipe', 'spins', 'boost', 'drift', 'tricks', 'score', 'kicks', 'air', 'top'];
+const newStats = () => ({ wipe: 0, spins: 0, boost: 0, drift: 0, tricks: 0, score: 0, kicks: 0, air: 0, top: 0, time: 0, dist: 0, bottles: 0, laps: 0, bestLap: 0 }), STATS = ['wipe', 'spins', 'boost', 'drift', 'tricks', 'score', 'kicks', 'air', 'top'];
 const myId = () => net.room?.peer?.id || net.me || 'me', friends = () => net.room ? [...net.ghosts.values()].filter(g => g.buf.length || mode !== 'race' && g.front?.in) : [];
 /* ---- starting and stopping ---- */
-function roam() { Object.assign(RACE, { on: false, phase: 'roam', online: false, order: [] }); RACE.ents.clear(); endShow(); stock(false); common(); stepRivals(); const busy = l => people().some(q => Math.hypot(ahead(q.s - (N - 14)) / 2, q.l - l) < 3), l0 = [0, 3.4, -3.4, 6.8, -6.8].find(l => !busy(l)) ?? 0; resetKart(N - 14, l0); snapCam(); me.stat = null; fieldRacers(); for (const r of racers) if (r.mate) { r.run = null; r.k.stat = null; r.k.gone = false; r.arrive(); } $('big').textContent = ''; setMode('race'); note('Free roam', '#fff8e8'); }
+let session = null;                                         // free roam keeps its stats through a restart
+function roam() { endTrial(); Object.assign(RACE, { on: false, phase: 'roam', online: false, order: [] }); RACE.ents.clear(); endShow(); stock(false); common(); stepRivals(); const busy = l => people().some(q => Math.hypot(ahead(q.s - (N - 14)) / 2, q.l - l) < 3), l0 = [0, 3.4, -3.4, 6.8, -6.8].find(l => !busy(l)) ?? 0; resetKart(N - 14, l0); snapCam(); if (session !== FRONT.ev || !me.stat) { session = FRONT.ev; me.stat = newStats(); for (const r of mates()) r.k.stat = null; } fieldRacers(); for (const r of racers) if (r.mate) { r.run = null; r.k.stat ||= newStats(); r.k.gone = false; r.arrive(); } $('big').textContent = ''; setMode('race'); note(evMode().kind === 'open' && !evMode().trial ? evMode().name : 'Free roam', '#fff8e8'); }
 function common() { mixedLap = false; k.nos = 0; k.gone = false; for (const b of BOTTLES) b.back = 0; score = 0; rev = 0; lapT = 0; lap = 1; gate = 0; last = null; HIT.t = 9; }
 function startRace(o) {
   if (!o && !boss()) { note('Only the host can start a race', '#fff8e8'); return; }
-  endShow(); const crowd = friends(), online = !!o || crowd.length > 0; RACE.seq = o ? o.seq : RACE.seq + 1;
+  endTrial(); session = null; endShow(); const crowd = friends(), online = !!o || crowd.length > 0; RACE.seq = o ? o.seq : RACE.seq + 1;
   Object.assign(RACE, { on: true, phase: 'count', t: 0, wait: 0, laps: o ? o.laps : raceLaps(), id: o ? o.id : Math.random().toString(36).slice(2, 8), online, order: [], cpus: o ? o.cpus : raceCpus(), grid: [], late: 0 }); news &&= o ? news : null; boots = []; rivals.clear(); RACE.ents.clear(); stock(online); mine = fresh(); common(); me.stat = newStats();
   RACE.grid = o?.grid || [myId(), ...(online ? crowd.map(g => g.peer) : []), ...mateCast().map(c => 'm' + c.seat)].sort(() => Math.random() - .5); if (boss() && racers.some(r => r.k.far)) { racers.forEach(r => r.dispose()); racers = []; castKey = ''; } gridAll(); RACE.wait2 = '';
   for (const r of racers) { r.run = fresh(); r.left = false; r.k.stat = newStats(); r.k.gone = false; } if (news) news.at = performance.now(); drawRules();
   snapCam(); count = online ? 260 : 200; setMode('count'); if (o) note((o.by || 'A friend') + ' started a race', '#d6ff2b');
 }
-function restart() { if (!RACE.on) roam(); else if (RACE.online) recover(); else startRace(); }
+function restart() { if (TRIAL.on) startTrial(); else if (!RACE.on) roam(); else if (RACE.online) recover(); else startRace(); }
 function setLaps(n) { if (!mayChange()) return; laps = n; save('skidloop.laps', n); drawRaceMenu(); }
 /* ---- keeping count. o = someone's record, prog = metres since the start line ---- */
 function lapCount(o, prog) {
@@ -35,7 +36,7 @@ function lapCount(o, prog) {
 }
 const onTape = prog => prog > RACE.laps * N - 66 && prog < RACE.laps * N + 52;
 function statStep() {                                       // for whoever is k
-  const q = k.stat; if (!q || !RACE.on || q.done) return; const v = Math.abs(k.speed) * .01;
+  const q = k.stat; if (!q || q.done) return; q.time++; q.dist += Math.abs(k.speed); const v = Math.abs(k.speed) * .01;
   if (k.out && k.outT === 1 || k.down?.t === 1 || k.wob === 47) q.wipe++; if (k.oiled && k.spin === P.oilT - 1) q.spins++; if (boostKind() && !k.out && !k.down) q.boost += v; if (k.drift && k.grounded) q.drift += v; q.top = Math.max(q.top, k.speed);
   if (k.grounded || k.out) q.up = 0; else q.air = Math.max(q.air, q.up = (q.up || 0) + 1);
 }
@@ -52,7 +53,7 @@ const showPlace = () => RACE.on && (RACE.phase === 'count' || RACE.phase === 'ru
 let pilot = null;
 function pilotInput() { pilot ??= Object.assign(Object.create(Racer.prototype), { c: { nerve: 0, skill: 1 }, k: me, holding: 0, nextLook: 0, ask: null, react: 9, stuck: 0, plan: null, planAt: -1, err: {}, lap: 0, wander: 2, slack: 0, glideFor: 0 }); if (!pilot.live) { pilot.live = true; pilot.lane = pilot.pick = clamp(k.l, -8, 8); pilot.holding = 0; pilot.plan = pilot.ask = null; } pilot.dare = 1e9; return pilot.think(); }      // drives you on once you are over the line
 function raceStep() {
-  statStep(); if (!RACE.on) return; RACE.t++; const run = RACE.phase === 'run';
+  statStep(); if (TRIAL.on) { trialStep(); return; } if (!RACE.on) return; RACE.t++; const run = RACE.phase === 'run';
   if (onTape(myProg)) mine.tape.push({ t: RACE.t, s: poseState() }); const crossed = lapCount(mine, myProg);
   if (crossed && run) { if (mine.fin !== null) { me.stat.done = true; RACE.phase = 'done'; RACE.wait = 0; pilot && (pilot.live = false); k.safe2 = 1e9; if (splitOn()) note('Finish', '#d6ff2b'); else $('big').textContent = 'Finish'; sfx('finish'); rumble(300, .5, .5); if (net.room) netSend(performance.now(), true); } else if (mine.n === RACE.laps - 1) { note('Final lap', '#ffd23f'); sfx('tier', 3); } }
   for (const r of racers) racerCount1(r); if (RACE.online) { watchFriends(); checkBots(); }

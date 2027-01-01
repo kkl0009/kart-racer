@@ -5,8 +5,8 @@
 <title>Air Time</title>
 <meta name="claude:search" content="Air Time (first called Skidloop) is an original 3D arcade stunt racing prototype in the style of early 2000s console extreme sports games, on a dirt-lot track covered in graffiti, with riders in race suits and full-face helmets whose colours and build you choose, a kart that drifts wide and a bike that leans in tight and does wheelies, and a quad that powerslides and shrugs off rough ground. A pink ramp launches either one into a glide on a folded-paper wing. The road can be asphalt, grass, sand, mud, snow, ice or a mix, each with its own grip and tyre tracks. Oil, pits, water and lava can be switched on. Weather runs from clear to light rain, rain, downpour, thunderstorm and snowfall, at dawn, day, sunset, night or a moving clock. Drive with an Xbox controller, touch controls on a phone, or a keyboard: hop, drift to charge two boost tiers, trick off ramps, hit boost pads. Each vehicle has twelve air tricks made from a direction and one or two buttons. A separate trick park loops over jumps for practice. Online rooms let several people drive at once and see each other as ghosts. An original heavy rock track plays behind it. Has live physics tuning sliders and telemetry. Also known as: kart racer, drift handling sandbox, kart physics test level.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link rel="stylesheet" href="css/style.css?v=43">
-<link rel="stylesheet" href="css/front.css?v=43">
+<link rel="stylesheet" href="css/style.css?v=44">
+<link rel="stylesheet" href="css/front.css?v=44">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -58,13 +58,13 @@
         <div id="optlaps"><h3 class="rowname">Laps</h3><div class="roads five" data-laps role="group" aria-label="Laps"></div></div>
         <div id="optcpus"><h3 class="rowname">CPU riders</h3><div class="roads six" data-racers role="group" aria-label="CPU riders"></div></div>
         <div id="optlevel"><h3 class="rowname">CPU difficulty</h3><div class="roads four" id="optlevels" role="group" aria-label="CPU difficulty"></div></div>
-        <button class="go" id="optgo" data-first>Start</button>
+        <label id="nameline" hidden>Your name on the board<input id="boardname" maxlength="14" autocomplete="off" spellcheck="false"></label>
+        <div class="row"><button class="go" id="optgo" data-first>Start</button><button data-ghost id="optghost">Best-lap ghost: on</button></div>
       </div>
       <div>
-        <h3 class="rowname">Weather</h3><div class="roads" data-wx role="group" aria-label="Weather"></div>
-        <h3 class="rowname">Time of day</h3><div class="roads" data-tod role="group" aria-label="Time of day"></div>
-        <h3 class="rowname">Hazards</h3><div class="roads" data-haz role="group" aria-label="Hazards"></div>
-        <h3 class="rowname">Road</h3><div class="roads" data-roads role="group" aria-label="Road surface"></div>
+        <div id="optsky"><h3 class="rowname">Weather</h3><div class="roads" data-wx role="group" aria-label="Weather"></div>
+        <h3 class="rowname">Time of day</h3><div class="roads" data-tod role="group" aria-label="Time of day"></div></div>
+        <div id="opttrial" hidden><h3 class="rowname">Best times</h3><div id="optboard"></div><p class="aside">Kept in your browser. People in your room swap times with you.</p></div>
       </div>
     </div>
   </div>
@@ -91,27 +91,26 @@
 
 <section id="pause" hidden>
   <h1>Paused</h1>
-  <div class="row"><button class="go" id="resume">Resume</button><button id="restart">Restart</button><button id="recover">Back to track</button><button id="opentune">Tuning</button><button id="quit">Quit to menu</button></div>
+  <div class="row"><button class="go" id="resume">Resume</button><button id="restart">Restart</button><button id="recover">Back to track</button><button id="openstats">Stats</button><button data-ghost id="pghost" hidden>Best-lap ghost: on</button><button id="opentune">Tuning</button><button id="quit">Quit to menu</button></div>
   <h3 class="rowname">Volume</h3>
   <div class="vols"><label><span>Music</span><input type="range" data-vol="music" min="0" max="100" step="5"><output></output></label><label><span>Effects</span><input type="range" data-vol="fx" min="0" max="100" step="5"><output></output></label></div>
   <h3 class="rowname">Song</h3>
   <div class="roads wide" data-songs role="group" aria-label="Song"></div>
-  <h2 style="font-size:20px;margin:22px 0 8px">Vehicle, road and sky</h2>
+  <div id="proam">
+  <h2 style="font-size:20px;margin:22px 0 8px">Vehicle, rider and sky</h2>
   <h3 class="rowname">Vehicle</h3>
   <div class="pick" data-pick></div>
   <div data-paint></div>
   <h3 class="rowname">Rider</h3>
   <canvas class="see" width="560" height="430" role="img" aria-label="Your rider"></canvas>
   <div data-rider></div>
+  <div data-mates></div>
   <p data-rules class="rules" hidden></p>
-  <h3 class="rowname">Road</h3>
-  <div class="roads" data-roads role="group" aria-label="Road surface"></div>
-  <h3 class="rowname">Hazards</h3>
-  <div class="roads" data-haz role="group" aria-label="Hazards"></div>
   <h3 class="rowname">Weather</h3>
   <div class="roads wide" data-wx role="group" aria-label="Weather"></div>
   <h3 class="rowname">Time of day</h3>
   <div class="roads" data-tod role="group" aria-label="Time of day"></div>
+  </div>
   <div class="net" data-net></div>
   <div data-tricks></div>
   <div id="syshome"><div id="sysopts">
@@ -131,7 +130,7 @@
   <canvas id="clock" width="680" height="330" role="img" aria-label="Lap timer"></canvas><span id="netline"></span>
   <canvas id="map" width="460" height="320" role="img" aria-label="Map of the track"></canvas>
   <canvas id="spot" width="640" height="420" role="img" aria-label="Your place" hidden></canvas>
-  <div id="hints"><kbd>T</kbd> tuning &nbsp;<kbd>H</kbd> telemetry &nbsp;<kbd>Esc</kbd> menu</div>
+  <div id="hints"><kbd>Tab</kbd> stats &nbsp;<span><kbd>T</kbd> tuning &nbsp;</span><kbd>Esc</kbd> menu</div>
   <div id="kickhint"></div><div id="big"></div><div id="note"></div>
   <div id="tele" hidden>
     <div><span>State</span><b id="tstate"></b></div>
@@ -145,6 +144,8 @@
 </div>
 
 <canvas id="views" hidden role="img" aria-label="Split screen dials"></canvas>
+<div id="delta" hidden role="status"><small></small><b></b><i></i></div>
+<section id="stats" hidden aria-label="Session stats"><header><div><h2 id="statshead"></h2><p id="statssub"></p></div><button id="statsclose">Close</button></header><div class="two-up"><table id="statstable"></table><div id="statsboard" hidden></div></div></section>
 <div id="photo" hidden role="status"></div>
 <div id="show" hidden><i id="flashbulb"></i><span class="rec">Replay</span><canvas id="winart" width="1200" height="380" role="img" aria-label="The winner"></canvas><span class="skip">A or tap to skip</span></div>
 <section id="results" hidden>
@@ -182,7 +183,7 @@
 <script type="module">
 /* Starts the game. The files in js/ share one set of names and run in this order. Raise VERSION with every update, so
    everyone gets the new files together instead of a mix of old and new. */
-const VERSION = '43', FILES = ['core', 'tuning', 'track', 'input', 'physics', 'stage', 'street-art', 'shapes', 'vehicles', 'rider', 'tricks', 'acting', 'paraglider', 'level', 'roads', 'hazards', 'sky', 'picture', 'sound', 'music', 'game', 'nitrous', 'draw', 'relay', 'online', 'racers', 'kicks', 'hud', 'race', 'host', 'split', 'map', 'menu', 'interface', 'front', 'main'];
+const VERSION = '44', FILES = ['core', 'tuning', 'track', 'input', 'physics', 'stage', 'street-art', 'shapes', 'vehicles', 'rider', 'tricks', 'acting', 'paraglider', 'level', 'roads', 'hazards', 'sky', 'picture', 'sound', 'music', 'game', 'nitrous', 'draw', 'relay', 'online', 'racers', 'kicks', 'hud', 'race', 'host', 'split', 'map', 'trial', 'garage', 'menu', 'interface', 'front', 'main'];
 const say = t => { const b = document.getElementById('start'); b.disabled = !!t; b.textContent = t || 'Press start'; };
 window.asset = path => path + '?v=' + VERSION; window.gameVersion = VERSION; say('Loading…');
 try {

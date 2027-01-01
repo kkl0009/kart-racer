@@ -134,6 +134,8 @@ function chargeFx(model) {
   if (t && !cooked) heat2(model, c[1], .6 + hot * .3);
 }
 function heat2(model, c, q) { heat.forEach((m, i) => { const off = model.rear[i]; if (off === undefined || model !== kart) return; m.visible = true; const s = 1.7 * (.85 + Math.random() * .3); m.position.set(k.x + Math.sin(k.yaw) * model.rearZ + Math.cos(k.yaw) * off, k.y + .09, k.z + Math.cos(k.yaw) * model.rearZ - Math.sin(k.yaw) * off); m.scale.set(s, 1, s); m.material.color.set(c).multiplyScalar(q); }); }
+/* wipe everything in the air, so nothing hangs there when the world stops */
+function clearFx() { M.makeScale(0, 0, 0); for (const o of [sparks, bursts, clods, puffs, rings, bubbles]) { o.p.length = 0; for (let i = 0; i < o.n; i++) o.o.setMatrixAt(i, M); o.o.instanceMatrix.needsUpdate = true; } for (const m of heat) m.visible = false; }
 function stepFx() {
   ambientFx();
   clods.p.forEach((p, i) => { if (!p) return; p.t++; p.x += p.vx / 60; p.y += p.vy / 60; p.z += p.vz / 60; p.vy -= .27; const f = 1 - p.t / p.life; if (f <= 0) { clods.p[i] = null; M.makeScale(0, 0, 0); } else { const s = p.size * Math.min(1, f * 3); M.compose(T0.set(p.x, p.y, p.z), Q.setFromAxisAngle(fwd, p.t * .3), T1.set(s, s, s)); } clods.o.setMatrixAt(i, M); }); clods.o.instanceMatrix.needsUpdate = true;

@@ -163,7 +163,7 @@ const SURF_DEF = JSON.parse(JSON.stringify(SURF));
 /* Hazards: each can be switched on or off. */
 const HAZ = { oil: ['Oil', '#2b2533'], pits: ['Pits', '#0d0f12'], water: ['Water', '#2f9fc4'], lava: ['Lava', '#ff5a12'] };
 const hadRain = [].concat(load('skidloop.haz', [])).includes('rain');
-let haz = new Set(load('skidloop.haz', ['oil', 'pits', 'water', 'lava']).filter?.(q => HAZ[q]) ?? []);
+let haz = new Set();                                        // off for now. setHaz() still works from the console
 /* Weather. wet and snow drive the physics: 1 is plain rain or steady snow, and the tables
    below are raised to that power. The rest is the look: over = how overcast, sun and hemi =
    light left, near and far = fog in metres, drops and flakes = how much is falling, lean = wind. */
@@ -191,4 +191,4 @@ const RAIN = { asphalt: { brake: .7 }, grass: { grip: .55, brake: .7, speed: .95
 const SNOWFALL = { asphalt: { brake: .7, accel: .85, speed: .97 }, grass: { grip: .6, brake: .75, speed: .94 }, sand: { grip: .8, speed: 1.05 }, mud: { grip: 1.5, speed: 1.12, accel: 1.1 }, snow: { grip: .85, speed: .94 }, ice: { grip: 1.6, brake: 1.4 }, shallow: {} };
 const surfFx = () => WEATHER[wx].snow && !k.feat && k.surf !== 'ice' && k.surf !== 'shallow' ? 'snow' : k.surf;       // what the tyres are visibly driving on
 const ALL = { ...SURF, shallow: { name: 'Shallow water', speed: .7, grip: .3, turn: .95, accel: .8, brake: .9, coast: .98, scrub: .004, depth: 0, rough: .1, spin: 8, roll: [650, .15], bit: 0xd6f0f7 } };
-let road = load('skidloop.road', 'mixed'); if (road !== 'mixed' && !SURF[road]) road = 'mixed';
+let road = 'asphalt';                                       // the test track is all asphalt for now. setRoad() still works from the console

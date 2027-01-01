@@ -16,7 +16,7 @@
    ================================================================ */
 /* ---- the rules of the room ---- */
 const inHeat = () => RACE.on && RACE.online && RACE.phase !== 'roam', locked = () => !boss() || inHeat();
-function mayChange() { if (boss() && !inHeat()) return true; note(boss() ? 'Locked during a race' : 'The host picks this', '#fff8e8'); return false; }
+function mayChange() { const open = mode === 'title' || evMode().id === 'roam' && !RACE.on; if (boss() && open) return true; note(boss() ? 'Not during an event' : 'The host picks this', '#fff8e8'); return false; }
 const hostRules = () => ({ w: [road, wx, tod, [...haz].join(), laps, cpus, tod === 'moving' ? Math.round(clock * 50) / 50 : 0] });
 let ownRules = null;                                       // your own choices, put back when you leave
 function hearRules(g, w, race) {
@@ -36,7 +36,7 @@ function dropRules() { const o = ownRules; ownRules = null; if (o) useRules(o); 
 let stocked = false;
 function stock(on) { if (on === stocked) return; stocked = on; if (on) { $('tune').hidden = true; Object.assign(P, DEF); for (const id in SURF) for (const [q] of SURF_TUNE) SURF[id][q] = SURF_DEF[id][q]; } else { loadParams(); const s = load('skidloop.surf', {}); for (const id in s) if (SURF[id]) for (const [q] of SURF_TUNE) if (Number.isFinite(s[id]?.[q])) SURF[id][q] = s[id][q]; drawTune(); } }
 /* ---- the grid: half the CPU riders ahead of the people, half behind ---- */
-const heatId = () => inHeat() ? RACE.id : '';                // who you can touch: people with the same one
+const heatId = () => TRIAL.on ? 'tt' : inHeat() ? RACE.id : '';                // who you can touch: people with the same one
 const seatOf = (i, people) => { const front = RACE.cpus >> 1; return i < front ? i : i + people; };
 /* ---- the host's news ---- */
 const pack = d => [d.x, d.y, d.z, d.yaw, d.ang, d.t, d.sd, d.tip, d.up || 0].map(r3); let boots = [], bootN = 0;
@@ -70,7 +70,7 @@ const simNow = () => { const n = performance.now(); return Math.abs(n - t0) < 25
 function stepRivals() {
   const now = simNow(); for (const p of rivals.keys()) if (!net.ghosts.has(p)) rivals.delete(p);
   for (const g of net.ghosts.values()) {
-    const on = together(g); if (on) { g.apart = 0; g.setSolid(true); } else { g.apart ||= now; if (now - g.apart > 3000) g.setSolid(false); rivals.delete(g.peer); continue; }      // a moment's grace, so nobody's model is remade while a race starts
+    const on = together(g); if (on) { g.apart = 0; g.setSolid(true); } else { g.apart ||= now; if (now - g.apart > (TRIAL.on ? 0 : 3000)) g.setSolid(false); rivals.delete(g.peer); continue; }      // a moment's grace, so nobody's model is remade while a race starts
     g.trip = (net.room?.lat || 0) + (g.lat || 0); const s = g.live(now); if (!s) continue; const { v, near } = s, e = RACE.ents.get(g.peer); let q = rivals.get(g.peer);
     if (!q) { rivals.set(g.peer, q = { far: true, peer: g.peer, boost: {}, safe2: 0, guard: 0, kx: 0, kz: 0, suspV: 0 }); q.car = { k: q, v: g.vehicle, top: 80 }; } q.car.v = q.v = g.vehicle;
     const l = locate(v.x, v.z); Object.assign(q, { name: g.name || 'Driver', body: g.look?.body || 'm', x: v.x, y: v.y, z: v.z, yaw: v.yaw, dir: v.yaw, speed: v.speed, s: l.s, l: l.l, down: near.down || null, out: !!(near.k & 32) && !near.down, gone: !!e && e.fin !== null && inHeat(), grounded: !!(near.k & 1) }); if (q.safe2 > 0) q.safe2--;
@@ -98,7 +98,7 @@ function checkBots() { if (!(racers[0] instanceof Stand)) return; const g = net.
 function callTime() { for (const r of racers) if (r.run && r.run.fin === null && !r.k.far) { r.run.est = true; r.run.fin = RACE.t + Math.max(1, RACE.laps * N - r.prog) / Math.max(.3, r.prog / RACE.t); r.k.stat.done = true; } }
 /* ---- the menus ---- */
 function drawRules() {
-  const off = locked(), say = !boss() ? `${hostName()} is the host, and picks the road, hazards, weather and time of day for everyone.` : inHeat() ? 'These are locked until the race is over.' : net.room ? 'You are the host: these apply to everyone in your room.' : '';
+  const off = locked(), say = !boss() ? `${hostName()} is the host, and picks the weather and time of day for everyone.` : net.room ? 'You are the host: these apply to everyone in your room.' : '';
   document.querySelectorAll('[data-roads],[data-haz],[data-wx],[data-tod]').forEach(e => e.querySelectorAll('button').forEach(b => { b.disabled = off; })); document.querySelectorAll('[data-pick] button').forEach(b => { b.disabled = inHeat(); });
   document.querySelectorAll('[data-rules]').forEach(e => { e.hidden = !say; e.textContent = say; }); $('opentune').disabled = inHeat();
 }

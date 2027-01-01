@@ -89,7 +89,7 @@ const dressed = () => outfit.body + outfit.main + outfit.accent + paints[vid].ma
 function netSend(now, force) {
   if (!net.room || (!force && now - net.sent < 50)) return; net.sent = now;
   const T = { t: Math.round(Math.abs(now - t0) < 200 ? t0 - acc : now) }, more = { h: net.boot, j: net.bump || null, l: Math.round(net.room.lat || 0) };
-  net.room.presence(mode === 'title' ? { s: null, v: vid, n: net.name, o: wearing(), g: null, e: null, h: null, w: boss() ? hostRules().w : null, ...frontNews() } : { s: { ...myState(now), ...T }, v: vid, n: net.name, o: wearing(), ...raceNews(), ...more, w: boss() ? hostRules().w : null, ...frontNews() }).catch(() => {});
+  net.room.presence(mode === 'title' ? { s: null, v: vid, n: net.name, o: wearing(), g: null, e: null, h: null, w: boss() ? hostRules().w : null, ...frontNews(), ...boardNews(now) } : { s: { ...myState(now), ...T }, v: vid, n: net.name, o: wearing(), ...raceNews(), ...more, w: boss() ? hostRules().w : null, ...frontNews(), ...boardNews(now) }).catch(() => {});
 }
 /* --- receiving --- */
 function netPeers({ joined, left, updated }) {
@@ -100,7 +100,7 @@ function netPeers({ joined, left, updated }) {
     const name = cleanName(q.n) || 'Driver'; if (q.n && !g.name) note(name + ' joined', g.color); if (q.n) g.label(name);
     const o = typeof q.o === 'string' && /^([mf])(#[0-9a-f]{6})(#[0-9a-f]{6})(?:(#[0-9a-f]{6})(#[0-9a-f]{6}))?$/i.exec(q.o), v = Object.hasOwn(VEHICLES, q.v) ? q.v : g.vehicle;
     if (v && (g.vehicle !== v || (o && o[0] !== g.worn))) { if (o) { g.worn = o[0]; g.paint = o[4] ? { main: o[4], accent: o[5] } : null; } g.build(v, o ? cleanLook({ body: o[1], main: o[2], accent: o[3] }) : undefined); }
-    if (q.s) g.take(q.s); else g.buf = []; hearFront(g, q.f); hearRules(g, q.w, q.g); heardRace(g, q); hearBoot(g, q.h); hearBump(g, q.j);
+    if (q.s) g.take(q.s); else g.buf = []; hearFront(g, q.f); hearTime(q.y); hearRules(g, q.w, q.g); heardRace(g, q); hearBoot(g, q.h); hearBump(g, q.j);
   }
   drawNet();
 }

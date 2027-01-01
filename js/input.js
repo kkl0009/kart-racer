@@ -67,7 +67,7 @@ function readInput() {
   if (TC.flick) { inp.trick = TC.flick; TC.flick = null; }
   for (const k in KTRICK) if (hit.has(k)) inp.trick = KTRICK[k];
   for (const a in ACTIONS) inp[a + 'Hit'] = inp[a] && !prevAct[a];
-  inp.menu = edge(9) || hit.has('Escape'); inp.again = edge(8) || hit.has('Backspace');
+  inp.menu = edge(9) || hit.has('Escape'); inp.again = edge(8) || hit.has('Tab'); inp.redo = hit.has('Backspace');
   inp.skyHit = edge(5); inp.recoverHit = hit.has('KeyR'); inp.hazHit = edge(3);
   inp.confirm = hit.has('Enter');
   const typing = document.activeElement?.matches?.('input:not([type=range])'), key = c => !typing && down.has(c), sx = p?.axes[0] || 0, sy = p?.axes[1] || 0, side = Math.abs(sx) > Math.abs(sy);
@@ -81,13 +81,11 @@ function rumble(ms, strong, weak = strong) { if (quiet) return; if (who) { try {
 addEventListener('keydown', e => {
   if (e.target.matches?.('input')) return;
   wakeAudio(); setTouch(false);
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace'].includes(e.code)) { if (!(e.code === 'Space' && e.target.matches?.('button') && mode !== 'race')) e.preventDefault(); }
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace', ...(mode === 'race' || mode === 'count' ? ['Tab'] : [])].includes(e.code)) { if (!(e.code === 'Space' && e.target.matches?.('button') && mode !== 'race')) e.preventDefault(); }
   if (!e.repeat) { down.add(e.code); if (!(e.code === 'Enter' && e.target.matches?.('button'))) hit.add(e.code); }
   if (e.code === 'KeyV' && !e.repeat && mode !== 'title') cycle(1);
-  if (e.code === 'KeyG' && !e.repeat && mode !== 'title') cycleRoad(1);
   if (e.code === 'KeyN' && !e.repeat && mode !== 'title') setWx();
   if (e.code === 'KeyY' && !e.repeat && mode !== 'title') setTod();
-  if (e.code === 'KeyB' && !e.repeat && mode !== 'title') setHaz('all');
   if (e.code === 'KeyT' && !e.repeat && mode !== 'title') toggleTune();
   if (e.code === 'KeyH' && !e.repeat) $('tele').hidden = !$('tele').hidden;
   if (e.code === 'KeyM' && !e.repeat) toggleMute();

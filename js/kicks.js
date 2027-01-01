@@ -24,7 +24,7 @@ function beside(q) { const dx = q.x - k.x, dz = q.z - k.z, s = Math.sin(k.yaw), 
 function kickable(slack = 1) {                              // the nearest racer a boot could reach
   let best = null, d = 9; for (const q of everyone()) { if (q === k || !steady(q)) continue; const b = beside(q); if (Math.abs(b.up) > 1.1 || Math.abs(b.left) > KICK.side * slack || Math.abs(b.left) < .35 || Math.abs(b.ahead) > KICK.along * slack) continue; const n = Math.hypot(b.left, b.ahead); if (n < d) { d = n; best = { q, ...b }; } } return best;
 }
-const canKick = () => !(k.kickWait > 0) && !k.down && !k.out && !k.spin && !k.trick && !k.glide && !k.pipe && !k.wob && (k.grounded || k.air < 16);
+const canKick = () => !TRIAL.on && !(k.kickWait > 0) && !k.down && !k.out && !k.spin && !k.trick && !k.glide && !k.pipe && !k.wob && (k.grounded || k.air < 16);
 function kick(want) {
   if (!canKick()) return; const t = kickable(1.5), side = t ? (t.left > 0 ? 'left' : 'right') : want || 'right';
   startAct('K:' + side, KICK.dur); k.kickWait = KICK.dur + KICK.wait; k.cheer = null; k.landed = false; k.mark = kickable()?.q || null; endWheelie(10); heard(k, (v, pan) => hitShot('swing', .5 * v, .95 + Math.random() * .1, .05, pan)); rumble(60, .1, .3);
