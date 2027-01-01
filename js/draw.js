@@ -80,7 +80,7 @@ function draw(al, now, dt) {
   kart.body.rotation.z = lean * kart.sway; kart.body.position.y = -v.squash * .16 + shake; if (kart.springs) { kart.body.position.y -= v.susp; kart.springs.forEach(q => { q.scale.y = 1 - v.susp * 2.2; q.position.y = .55 - v.susp * .5; }); }
   kart.body.scale.set(1 + v.squash * .12, 1 - v.squash * .22, 1 + v.squash * .08);
   poseVehicle(kart, vid, { turn: v.turn, drift: k.drift, susp: v.susp, wrot: v.wrot, boost: k.boost.pad || k.boost.trick || k.boost.nitro > 0, wob: k.wob, tilt, wing: glider.g, look: lookB, up: airUp, open: v.open, dip: k.grounded ? v.squash : 0, now, al, down: k.down, still: stillB && !k.down ? stillB : 0, act: actNow(al), cheer: k.cheer && { kind: k.cheer.kind, u: Math.min(1, (k.cheer.t + al) / k.cheer.dur) } }, k.trick, al);
-  kart.steer(v.turn, k.drift);
+  kart.steer(v.turn, k.drift); lightUp(kart, run && k.braking, dt);
   if (run) spinA += (k.speed * .6 + (k.revving ? 25 : 0) + (k.stand ? 40 : 0) + k.wspin) * dt;
   for (const w of kart.wheels) { w.spin.rotation.x = spinA / w.r; }
   const kind = boostKind(); fireT.value = now * .001 % 600; heatUp += ((kind && run ? 1 : 0) - heatUp) * Math.min(1, dt * (kind ? 16 : 7)); if (kind) lastFire = kind;

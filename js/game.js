@@ -41,6 +41,7 @@ function setTod(id = next([...Object.keys(TIMES), 'moving'], tod)) {
 function cycleRoad(d) { const l = ['mixed', ...Object.keys(SURF)]; setRoad(l[(l.indexOf(road) + d + l.length) % l.length]); }
 function cycle(d) { const l = Object.keys(VEHICLES); setVehicle(l[(l.indexOf(vid) + d + l.length) % l.length]); }
 function recover() {
+  dropChain();
   resetKart(k.s, 0);
   snapCam();
 }
@@ -59,7 +60,7 @@ const IDLE = { stick: 0, pitch: 0, accel: false, brake: false, drift: false };
 function startResult(h) { return h > 116 ? 'burn' : h >= 100 ? 70 : h >= 88 ? 55 : h >= 74 ? 45 : h >= 58 ? 30 : h >= 42 ? 20 : h >= 26 ? 10 : 0; }
 
 function tick(inp) {
-  frame++; if (mode !== 'pause') stepActs(inp); if (inp.songHit && mode === 'pause') { nextSong(); return; }
+  frame++; if (TRIAL.watch && mode === 'race') { watchStep(inp); if (noteT) noteT--; return; } if (mode !== 'pause') stepActs(inp); if (inp.songHit && mode === 'pause') { nextSong(); return; }
   if (mode === 'show') return;
   if (RACE.phase === 'photo') { photoStep(); if (RACE.phase === 'photo') { stepKart(pilotInput()); unbreak(); stepCam(IDLE); } return; }
   if (mode === 'title') { if (inp.confirm && FRONT.at === 'press') frPress(); return; }

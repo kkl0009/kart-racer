@@ -109,7 +109,7 @@ function chargeNow() {
 }
 function drawHud() {
   stepMap(); if (splitOn()) return;
-  drawClock(); drawSpot(); drawDelta();
+  drawClock(); drawSpot(); drawDelta(); drawCombo();
   if (touchOn) airButtons(!k.grounded && canTrick() && !!(k.launch || !k.hopping));
   const { t, st, high, b, one, fill, col } = chargeNow();
   drawDial(fill, col, one || t === 3 ? '' : t === 2 ? '#ff5a1f' : t === 1 ? '#19d3e6' : '', b ? Math.min(1, b / k.boostMax) : 0, k.glide ? `Height ${high.toFixed(1)} m` : k.boost.nitro > 0 ? 'Nitrous' : k.wheelie ? 'Wheelie' : st ? (st >= 75 ? 'Release brake now' : 'Hold it') : t === 3 ? 'Mega boost ready' : t === 2 ? 'Super boost ready' : t === 1 ? 'Boost ready' : k.drift ? 'Drifting' : '', ++dialN % 60 === 0);

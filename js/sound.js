@@ -92,6 +92,8 @@ function sfx(n, v = 1) {
   if (n === 'boost') { hiss(500, 2600, clamp(v / 60, .35, 1.3), .55); tone(110, 240, .3, 'sawtooth', .12); }
   if (n === 'tier') { const f = [0, 740, 990, 1240][v] || 740; tone(f, f * 1.01, .09, 'square', .07); tone(f * 1.5, f * 1.51, .14, 'square', .07, .07); }
   if (n === 'lip') { hiss(260, 1700, .32, .5); shot('susp', .3, 1.35); }
+  if (n === 'link') { const f = 440 * 2 ** ([0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24][Math.min(v - 1, 10)] / 12); tone(f, f * 1.005, .1, 'square', .05); tone(f * 2, f * 2, .12, 'triangle', .07, .03); }
+  if (n === 'paid') { const l = clamp(Math.round(v / 900), 1, 5); for (let i = 0; i <= l; i++) { const f = 523 * 2 ** ([0, 4, 7, 12, 16, 19][i] / 12); tone(f, f * 1.01, .2, 'square', .06, i * .06); } hiss(900, 5200, .2 + l * .09, .18); }
   if (n === 'finish') { for (const [f, w] of [[660, 0], [880, .12], [1320, .24]]) tone(f, f * 1.01, .3, 'square', .09, w); hiss(400, 3200, .7, .3); }
   if (n === 'winner') { for (const [f, w] of [[523, 0], [659, .13], [784, .26], [1047, .4], [784, .56], [1047, .68]]) { tone(f, f * 1.005, .32, 'square', .08, w); tone(f / 2, f / 2, .32, 'sawtooth', .06, w); } hiss(900, 5000, 1.1, .22); }
   if (n === 'shutter') { hiss(5200, 2600, .05, .5); shot('knock', .35, 2.6); }

@@ -34,7 +34,7 @@ function stepKick() {                                       // once a frame for 
   const a = k.act; if (!a || a.id[0] !== 'K' || k.landed || a.t < KICK.from || a.t > KICK.to) return;
   let t = k.mark && steady(k.mark) ? { q: k.mark, ...beside(k.mark) } : null; if (!t || Math.abs(t.left) > KICK.side * 1.45 || Math.abs(t.ahead) > KICK.along * 1.6 || Math.abs(t.up) > 1.4) t = kickable();      // whoever was in reach when it began gets a little less room to escape
   if (!t || (t.left > 0) !== (a.id === 'K:left')) return;
-  k.landed = true; if (k.stat && !k.stat.done) k.stat.kicks++; const s = t.left > 0 ? 1 : -1; k.kx -= Math.cos(k.yaw) * s * .035; k.kz += Math.sin(k.yaw) * s * .035; k.suspV += .03;  knockOff(t.q, k);
+  k.landed = true; if (k.stat && !k.stat.done) k.stat.kicks++; link('kick', 150, 'Kick'); const s = t.left > 0 ? 1 : -1; k.kx -= Math.cos(k.yaw) * s * .035; k.kz += Math.sin(k.yaw) * s * .035; k.suspV += .03;  knockOff(t.q, k);
 }
 function knockOff(q, by) {
   if (q.far) tellKick(q, by); const dx = q.x - by.x, dz = q.z - by.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d, v = q.speed * .01, v0 = q.v || racers.find(r => r.k === q)?.v || vidOfMe(), h = SEATS[v0].hips, s = Math.sin(q.yaw), c = Math.cos(q.yaw);

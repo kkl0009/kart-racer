@@ -24,6 +24,24 @@ function knobby(spin, L, r, w, n, rows, spokes = 5) {
   fuse(spin, L.trim, [T(r * .585, r * .045, w * .44), T(r * .585, r * .045, -w * .44)]); fuse(spin, L.dark, [[new THREE.CylinderGeometry(r * .57, r * .57, w * .5, 26, 1, true), 0, 0, 0, 0, 0, Math.PI / 2], [new THREE.CylinderGeometry(r * .3, r * .3, w * .12, 20), 0, 0, 0, 0, 0, Math.PI / 2]]);
   const bolts = []; for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; for (const s of [-1, 1]) bolts.push([new THREE.CylinderGeometry(r * .03, r * .03, .012, 6), s * w * .485, Math.cos(a) * r * .585, Math.sin(a) * r * .585, 0, 0, Math.PI / 2]); } fuse(spin, L.iron, bolts);
 }
+/* ---- headlights and brake lights. Every vehicle collects its lamps in a set: lamps.glow is what lightUp() turns up and down ---- */
+const haloTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), l = c.createRadialGradient(64, 64, 0, 64, 64, 64); for (let i = 0; i <= 16; i++) { const u = i / 16; l.addColorStop(u, `rgba(255,255,255,${(.16 * (1 - u) ** 2.2 + .84 * Math.exp(-u * u * 38)).toFixed(3)})`); } c.fillStyle = l; c.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(cv); })();
+const glowDot = (parent, x, y, z, size, col, ahead) => { const m = new THREE.SpriteMaterial({ map: haloTex, color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }), o = new THREE.Sprite(m), f = V(0, 0, 0), q = new THREE.Quaternion(); o.scale.setScalar(size); o.position.set(x, y, z); o.renderOrder = 5; o.visible = false; o.userData.a = 0;
+  o.onBeforeRender = (r, s, c) => { f.set(0, 0, ahead).applyQuaternion(parent.getWorldQuaternion(q)); const e = o.matrixWorld.elements, dx = c.position.x - e[12], dy = c.position.y - e[13], dz = c.position.z - e[14], n = (f.x * dx + f.y * dy + f.z * dz) / (Math.hypot(dx, dy, dz) || 1); m.opacity = o.userData.a * smooth((n + .1) / .5); }; parent.add(o); return o; };      // a lamp only dazzles you from in front of it
+function headlamp(set, parent, L, x, y, z, r, tilt = 0, wide = 1) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.x = tilt; parent.add(g); const sq = wide > 1;
+  if (sq) { fuse(g, L.iron, [[rbox(r * 2 * wide, r * 2.1, r * 1.1, r * .4), 0, 0, -r * .5]]); fuse(g, L.steel, [[rbox(r * 1.84 * wide, r * 1.8, r * .2, r * .3), 0, 0, r * .03]]); fuse(g, L.lamp, [-1, 1].map(s => [rbox(r * .8 * wide, r * 1.4, r * .16, r * .2), s * r * .45 * wide, 0, r * .1])); fuse(g, L.iron, [[new THREE.BoxGeometry(r * .07, r * 1.7, r * .05), 0, 0, r * .2]]); }
+  else { fuse(g, L.iron, [[new THREE.SphereGeometry(r, 18, 10, 0, 7, 0, Math.PI / 2), 0, 0, -.002, -Math.PI / 2], [new THREE.CylinderGeometry(r * .24, r * .24, r * .7, 8), 0, -r * 1.05, -r * .35]]); fuse(g, L.steel, [[new THREE.TorusGeometry(r * .95, r * .13, 8, 26), 0, 0, 0], [new THREE.CylinderGeometry(r * .9, r * .9, r * .05, 24), 0, 0, 0, Math.PI / 2]]); fuse(g, L.lamp, [[new THREE.SphereGeometry(r * 1.5, 22, 6, 0, 7, 0, .6), 0, 0, -r * 1.16, Math.PI / 2]]); fuse(g, L.iron, [-.42, 0, .42].map(q => [new THREE.BoxGeometry(r * .045, r * 1.5 * Math.sqrt(1 - q * q), r * .03), q * r, 0, r * (.31 - q * q * .3)])); }
+  set.head.push(glowDot(g, 0, 0, r * .55, r * (sq ? 13 : 10), 0xfff0c8, 1)); return g;
+}
+function taillamp(set, parent, L, x, y, z, w, h) {
+  const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); fuse(g, L.dark, [[rbox(w * 1.22, h * 1.5, .03, .008), 0, 0, .008]]); fuse(g, L.tail, [[rbox(w, h, .022, .008), 0, 0, -.012]]); set.tail.push(glowDot(g, 0, 0, -.04, Math.max(.5, w * 4.6), 0xff2a1a, -1));
+}
+const lampSet = () => ({ head: [], tail: [], on: 0 }), nightNow = () => mode === 'title' && FRONT.at === 'riders' ? .4 : clamp(beam.intensity / 30, 0, 1);
+function lightUp(m, brake, dt, fade = 1) {
+  const q = m.lights, n = nightNow(); if (!q) return; q.on += ((brake ? 1 : 0) - q.on) * Math.min(1, dt * (brake ? 30 : 12)); m.livery.lamp.color.setRGB(lerp(.74, 1.7, n), lerp(.77, 1.55, n), lerp(.74, 1.15, n)); m.livery.tail.color.setRGB(lerp(lerp(.34, .62, n), 2.3, q.on), lerp(.02, .22, q.on), lerp(.02, .14, q.on));
+  for (const o of q.head) { o.userData.a = n * .8 * fade; o.visible = o.userData.a > .02; } for (const o of q.tail) { o.userData.a = Math.max(n * .28, q.on * .9) * fade; o.visible = o.userData.a > .02; }
+}
 /* ---- exhaust fire: a jet that always faces the camera, white hot at the pipe, breaking into soft tongues ---- */
 const fireT = { value: 0 }, FIRE = { mini1: [0x58e6ff, 0x1c5cff], mini2: [0xffc04a, 0xff3a0c], mini3: [0xf0c4ff, 0x9a1cff], pad: [0xd8ff58, 0x22c948], trick: [0xff9be0, 0x9a2cff], nitro: [0xb8ecff, 0x4a3cff] };
 const softTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; mist(c.getContext('2d'), 32, 32, 32, '#ffffff', 1); return new THREE.CanvasTexture(c); })();

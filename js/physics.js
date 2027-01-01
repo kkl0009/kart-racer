@@ -30,7 +30,7 @@ function endWheelie(wait = 0) { k.wheelie = 0; k.wheelieWait = Math.max(k.wheeli
 function endDrift(reward) {
   if (!k.drift) return;
   const t = tier();
-  if (reward && t) { bigMini = t; boost('mini', [0, P.miniT, P.miniT2, P.miniT3][t]); note(['', 'Boost', 'Super boost', 'Mega boost'][t], ['', '#58b0ff', '#ff8a1f', '#c77dff'][t]); }
+  if (reward && t) { bigMini = t; boost('mini', [0, P.miniT, P.miniT2, P.miniT3][t]); if (k.chain) { k.chain.pts += [0, 50, 100, 200][t]; k.chain.left = CHAIN.fuse; } note(['', 'Boost', 'Super boost', 'Mega boost'][t], ['', '#58b0ff', '#ff8a1f', '#c77dff'][t]); }
   k.drift = 0; k.charge = k.charge2 = k.charge3 = 0; k.lastTier = 0; k.exit = 1;
 }
 function beginDrift(d) { k.drift = d; k.driftT = 0; k.kick = P.driftKick * clamp(k.speed / P.topSpeed, 0, 1); k.charge = k.charge2 = k.charge3 = 0; k.lastTier = 0; k.exit = 0; k.armed = false; }
@@ -42,16 +42,16 @@ function beginDrift(d) { k.drift = d; k.driftT = 0; k.kick = P.driftKick * clamp
 const boostKind = () => k.boost.nitro > 0 ? 'nitro' : k.boost.pad ? 'pad' : k.boost.trick ? 'trick' : k.boost.mini ? 'mini' + bigMini : null;
 let score = 0, quiet = false;                              // quiet: a test is simulating ahead, so keep no records
 const canTrick = () => !k.out && (!k.glide || k.open > .7) && (!k.grounded || (k.feat && k.feat.type !== 'pad'));
-function clearRun() { k.tricks = k.began = k.pts = k.cA = k.cB = k.cWait = k.cBuf = k.recent = 0; k.list = []; k.combo = null; }
-function award(id, pts) { k.pts += pts * (k.list.includes(id) ? .5 : 1); k.list = [...k.list, id]; }      // repeats in the same jump count half
+function clearRun() { k.tricks = k.began = k.pts = k.cA = k.cB = k.cWait = k.cBuf = k.recent = 0; k.list = []; k.each = []; k.names = []; k.combo = null; }
+function award(id, pts, name = k.trick?.name) { const w = pts * (k.list.includes(id) ? .5 : 1); k.pts += w; k.each = [...k.list.map((_, i) => k.each?.[i] || 1), w]; k.names = [...k.list.map((_, i) => k.names?.[i] || 'Trick'), name || { up: 'Front flip', down: 'Back flip', left: 'Barrel roll', right: 'Barrel roll' }[id.replace('flip', '')] || 'Trick']; k.list = [...k.list, id]; }      // repeats in the same jump count half
 function payOff(big) {
-  const extra = Math.max(0, k.pts - 1), n = k.list.length, won = Math.round(k.pts * 100 * (1 + .25 * (n - 1)) / 10) * 10; if (!quiet) score += won; if (k.stat && !k.stat.done) { k.stat.score += won; k.stat.tricks += n; }
+  const extra = Math.max(0, k.pts - 1), n = k.list.length; if (k.stat && !k.stat.done) k.stat.tricks += n; k.list.forEach((id, i) => link(id, (k.each[i] || 1) * 100, k.names[i] || 'Trick'));
   boost('trick', Math.round((big ? P.trickBigT : P.trickSmallT) + Math.min(60, extra * P.trickMoreT)));
-  if ((!quiet || k.npc) && k.grounded && k.pts >= 2) cheer(k.pts); note(`Trick boost +${won}`, '#ffd23f');
+  if ((!quiet || k.npc) && k.grounded && k.pts >= 2) cheer(k.pts);
 }
 /* A quick celebration after landing something good. It is only for show: steering, sliding or taking off again ends it. */
 function cheer(pts) { const big = pts >= 4; k.cheer = { t: 0, dur: big ? 92 : 66, kind: big ? [1, 2, 4][Math.random() * 3 | 0] : [0, 3, 0][Math.random() * 3 | 0] }; }
-function stepCheer() { const c = k.cheer; if (!c) return; if (k.trick || k.drift || k.wheelie || k.spin || k.wob || k.out || k.speed < -1 || (!k.grounded && k.air > 14)) c.t = Math.max(c.t, c.dur - 9); if (++c.t >= c.dur) k.cheer = null; }
+function stepCheer() { stepChain(); const c = k.cheer; if (!c) return; if (k.trick || k.drift || k.wheelie || k.spin || k.wob || k.out || k.speed < -1 || (!k.grounded && k.air > 14)) c.t = Math.max(c.t, c.dur - 9); if (++c.t >= c.dur) k.cheer = null; }
 function bail() {
   k.trick = null; clearRun(); k.speed *= .58; k.limit = Math.min(k.limit, P.topSpeed); k.wob = 48; k.armed = false; endDrift(false); k.boost.trick = k.boost.mini = 0;
   note('Bailed', '#ffb59a'); sfx('hit', .8); rumble(320, .8, .8); for (let i = 0; i < 8; i++) spark(k.x, k.y + .2, k.z, 0, 0, 0xfff2cf);
@@ -107,7 +107,7 @@ function stepOut() {
 function stepKart(inp) {
   if (k.out) { stepOut(); return; }
   if (k.guard) k.guard--;
-  if (k.down) inp = coasting();
+  if (k.down) inp = coasting(); k.braking = !!inp.brake && !inp.accel && k.speed > -.5 && !k.glide;
   const stick = k.oiled ? 0 : inp.stick;
   k.turn += (stick - k.turn) * P.steerResp; k.vis += (stick - k.vis) * .2;
   if (k.spin > 0) { k.spin--; inp = { ...inp, accel: false, drift: false, driftHit: false, cell: false, stick: k.oiled ? 0 : inp.stick }; k.speed *= k.spinKeep; if (!k.spin) { k.oiled = 0; k.spinKeep = .9; } }
