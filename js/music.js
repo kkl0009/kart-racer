@@ -4,20 +4,19 @@
    To add a song: put the MP3 in songs/ and add a line here. file = its name, loop = the stretch that repeats, in seconds. */
 const TRACKS = [
   { id: 'theme', name: 'Air Time', kind: 'Heavy rock', dot: SPRAY.orange, file: 'air-time', loop: [10.407479, 132.441375] },
-  { id: 'fence', name: 'Over the Fence', kind: 'Punk rock', dot: SPRAY.cyan, file: 'over-the-fence', loop: [6.091646, 140.725792] },
+  { id: 'fence', name: 'Over the Fence', kind: 'Speed rock', dot: SPRAY.cyan, file: 'over-the-fence', loop: [6.050667, 144.050667] },
   { id: 'curb', name: 'Curb Service', kind: 'Hip-hop metal', dot: SPRAY.violet, file: 'curb-service', loop: [10.038000, 140.038000] },
-  { id: 'gravel', name: 'Gravel Mouth', kind: 'Grunge', dot: '#8ac926', file: 'gravel-mouth', loop: [18.507083, 166.199396] },
-  { id: 'corner', name: 'Corner Store Kings', kind: 'Hip-hop', dot: '#ffc21a', file: 'corner-store-kings', loop: [5.312708, 131.906125] },
+  { id: 'gravel', name: 'Gravel Mouth', kind: 'Grunge metal', dot: '#8ac926', file: 'gravel-mouth', loop: [18.509500, 166.201812] },
+  { id: 'corner', name: 'Corner Store Kings', kind: 'Hip-hop', dot: '#ffc21a', file: 'corner-store-kings', loop: [5.321646, 153.013958] },
   { id: 'sneakers', name: 'Sunburnt Sneakers', kind: 'Funk rock', dot: '#ff2e88', file: 'sunburnt-sneakers', loop: [8.243125, 135.422604] },
-  { id: 'voltage', name: 'Barefoot Voltage', kind: 'Blues rock', dot: '#3f8cff', file: 'barefoot-voltage', loop: [9.285771, 175.439625] },
-  { id: 'static', name: 'Static Bloom', kind: 'Nu metal', dot: '#c9ced6', file: 'static-bloom', loop: [9.637979, 144.038000] },
-  { id: 'halo', name: 'Milk Crate Halo', kind: 'Pop grunge', dot: '#7fe3d4', file: 'milk-crate-halo', loop: [8.173583, 154.614271] },
-  { id: 'wallride', name: 'Blue Note Wallride', kind: 'Jazz metal', dot: '#d9a441', file: 'blue-note-wallride', loop: [8.313854, 140.727646] },
-  { id: 'hive', name: 'Kick the Hive', kind: 'Masked metal', dot: '#c1121f', file: 'kick-the-hive', loop: [6.895125, 157.752271] },
-  { id: 'basement', name: 'Basement Weather', kind: 'Dark hip-hop metal', dot: '#5a6b8c', file: 'basement-weather', loop: [10.300042, 173.704313] },
+  { id: 'voltage', name: 'Barefoot Voltage', kind: 'Blues rock', dot: '#3f8cff', file: 'barefoot-voltage', loop: [9.279646, 175.433500] },
+  { id: 'static', name: 'Static Bloom', kind: 'Hip-hop nu metal', dot: '#c9ced6', file: 'static-bloom', loop: [9.642062, 163.242063] },
+  { id: 'halo', name: 'Milk Crate Halo', kind: 'Moody grunge', dot: '#7fe3d4', file: 'milk-crate-halo', loop: [8.173583, 154.614271] },
+  { id: 'hive', name: 'Kick the Hive', kind: 'Heavy nu metal', dot: '#c1121f', file: 'kick-the-hive', loop: [6.905438, 157.762583] },
+  { id: 'basement', name: 'Basement Weather', kind: 'Dark hip-hop metal', dot: '#5a6b8c', file: 'basement-weather', loop: [10.293563, 173.697833] },
   { id: 'glass', name: 'Glass Cathedral', kind: 'Alternative metal', dot: '#b8a1ff', file: 'glass-cathedral', loop: [11.650896, 162.618625] },
   { id: 'stairs', name: 'Ninety-Nine Stairs', kind: 'Progressive metal', dot: '#2ec4b6', file: 'ninety-nine-stairs', loop: [12.538000, 231.288000] },
-  { id: 'couch', name: 'Couch Cushion Money', kind: 'Pop punk', dot: '#b6ff3b', file: 'couch-cushion-money', loop: [5.630187, 150.746479] },
+  { id: 'couch', name: 'Couch Cushion Money', kind: 'Punk rock', dot: '#b6ff3b', file: 'couch-cushion-money', loop: [5.630187, 150.746479] },
 ];
 const MUSIC = { song: TRACKS.find(t => t.id === load('skidloop.song', 'theme')) || TRACKS[0], vol: load('skidloop.vol.music', load('skidloop.music', 60) ? 80 : 0), last: 80, peek: 0, src: null, gain: null, f: null, state: '' };
 async function startMusic() {
