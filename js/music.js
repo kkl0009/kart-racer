@@ -1,7 +1,15 @@
 'use strict';
-/* MUSIC  each song is an MP3 in the songs folder, fetched only when it is chosen. It plays its intro once,
-   then loops between two matching bars. Pausing muffles it.
-   To add a song: put the MP3 in songs/ and add a line here. file = its name, loop = the stretch that repeats, in seconds. */
+/* ================================================================
+   MUSIC  the menus have the theme. Out on the track the jukebox takes
+   over: it shuffles through every song in the rotation and plays each
+   once, or keeps to a single one if you say so. Each player's page has
+   its own, online too.
+   Songs are MP3s in the songs folder, fetched when needed. A song plays
+   its intro, then can loop between two matching bars. Pausing muffles it.
+   If a song does not arrive it is asked for again until it does.
+   To add one: put the MP3 in songs/ and add a line here. file = its name,
+   loop = the stretch that repeats, in seconds.
+   ================================================================ */
 const TRACKS = [
   { id: 'theme', name: 'Air Time', kind: 'Heavy rock', dot: SPRAY.orange, file: 'air-time', loop: [10.407479, 132.441375] },
   { id: 'fence', name: 'Over the Fence', kind: 'Speed rock', dot: SPRAY.cyan, file: 'over-the-fence', loop: [6.050667, 144.050667] },
@@ -17,31 +25,52 @@ const TRACKS = [
   { id: 'glass', name: 'Glass Cathedral', kind: 'Alternative metal', dot: '#b8a1ff', file: 'glass-cathedral', loop: [11.650896, 162.618625] },
   { id: 'stairs', name: 'Ninety-Nine Stairs', kind: 'Progressive metal', dot: '#2ec4b6', file: 'ninety-nine-stairs', loop: [12.538000, 231.288000] },
   { id: 'couch', name: 'Couch Cushion Money', kind: 'Punk rock', dot: '#b6ff3b', file: 'couch-cushion-money', loop: [5.630187, 150.746479] },
+  { id: 'curfew', name: 'Past Curfew', kind: 'Heavy hip-hop', dot: '#6a3df0', file: 'past-curfew', loop: [10.587438, 179.378646] },
+  { id: 'leather', name: 'Patent Leather', kind: 'Dance rock to rave', dot: '#e8e8f0', file: 'patent-leather', loop: [7.657042, 190.514187] },
 ];
-const MUSIC = { song: TRACKS[0], pick: TRACKS.find(t => t.id === load('skidloop.song', 'theme')) || TRACKS[0], vol: load('skidloop.vol.music', load('skidloop.music', 60) ? 80 : 0), last: 80, peek: 0, src: null, gain: null, f: null, state: '' };
+const songOf = id => TRACKS.find(t => t.id === id) || null;
+const JUKE = { out: new Set([].concat(load('skidloop.songs.out', [])).filter(songOf)), only: songOf(load('skidloop.songs.only', ''))?.id || '', bag: [], next: null }; if (JUKE.out.size >= TRACKS.length) JUKE.out.clear();
+const MUSIC = { song: TRACKS[0], menu: true, vol: load('skidloop.vol.music', load('skidloop.music', 60) ? 80 : 0), last: 80, peek: 0, src: null, gain: null, f: null, state: '', turn: 0, from: 0, end: 0, tries: 0 };
+const songBytes = new Map(), songBufs = new Map(), SONG_FADE = 6;
+function bytesOf(t) { let p = songBytes.get(t.id); if (!p) { p = fetchSound(`songs/${t.file}.mp3`); songBytes.set(t.id, p); p.catch(() => songBytes.delete(t.id)); for (const id of songBytes.keys()) if (songBytes.size > 3 && id !== t.id && id !== TRACKS[0].id) songBytes.delete(id); } return p; }
+async function bufferOf(t) { if (songBufs.has(t.id)) return songBufs.get(t.id); const b = await ac.decodeAudioData((await bytesOf(t)).slice(0)); for (const id of songBufs.keys()) if (id !== TRACKS[0].id || coarse) songBufs.delete(id); songBufs.set(t.id, b); return b; }      // the theme stays ready, so the menu is never quiet
+const forever = () => MUSIC.menu || JUKE.only === MUSIC.song.id;
+/* makes sure the song that should be playing is playing. Called whenever anything changes, and twice a second */
 async function startMusic() {
-  if (!ac || MUSIC.state || !MUSIC.vol) return; MUSIC.state = 'loading'; const song = MUSIC.song;
-  try {
-    
-    const buf = await ac.decodeAudioData(await fetchSound(`songs/${song.file}.mp3`)); if (MUSIC.song !== song) { MUSIC.state = ''; startMusic(); return; }      // changed while it was loading
-    if (!MUSIC.gain) { MUSIC.gain = ac.createGain(); MUSIC.f = ac.createBiquadFilter(); MUSIC.f.type = 'lowpass'; MUSIC.f.frequency.value = 20000; MUSIC.gain.gain.value = 0; MUSIC.f.connect(MUSIC.gain); MUSIC.gain.connect(master); }
-    const q = MUSIC.src = ac.createBufferSource(); q.buffer = buf; q.loop = true; q.loopStart = song.loop[0]; q.loopEnd = song.loop[1]; q.connect(MUSIC.f); q.start(); MUSIC.state = 'on'; mixMusic();
-  } catch { MUSIC.state = 'failed'; }
-  drawMusic();
+  if (!ac || MUSIC.state || !MUSIC.vol) return; const t = MUSIC.song, turn = ++MUSIC.turn; MUSIC.state = 'loading'; let buf = null; try { buf = await bufferOf(t); } catch {}
+  if (turn !== MUSIC.turn) return; if (!buf) { MUSIC.state = 'again'; MUSIC.tries++; setTimeout(() => { if (turn === MUSIC.turn && MUSIC.state === 'again') { MUSIC.state = ''; startMusic(); } }, Math.min(8000, 700 * MUSIC.tries)); drawMusic(); return; }
+  if (!MUSIC.gain) { MUSIC.gain = ac.createGain(); MUSIC.f = ac.createBiquadFilter(); MUSIC.f.type = 'lowpass'; MUSIC.f.frequency.value = 20000; MUSIC.gain.gain.value = 0; MUSIC.f.connect(MUSIC.gain); MUSIC.gain.connect(master); }
+  const q = ac.createBufferSource(), g = ac.createGain(); q.buffer = buf; q.loop = true; [q.loopStart, q.loopEnd] = t.loop; q.connect(g); g.connect(MUSIC.f); q.start(); MUSIC.src = { q, g }; MUSIC.from = ac.currentTime; MUSIC.end = MUSIC.from + t.loop[1]; MUSIC.state = 'on'; MUSIC.tries = 0; mixMusic(); drawMusic();
+  if (!MUSIC.menu) { showRecord(t); if (!forever()) { JUKE.next ||= drawSong(); bytesOf(JUKE.next).catch(() => {}); } }
 }
-function setSong(id) {                                     // what plays on the track
-  const t = TRACKS.find(q => q.id === id); if (!t || t === MUSIC.pick && t === MUSIC.song) return; MUSIC.pick = t; save('skidloop.song', id); if (!MUSIC.vol) setMusic(MUSIC.last || 80); playSong(t); if (mode === 'race' || mode === 'count') note(t.name, '#19d3e6');
-}
-function playSong(t) {                                      // the old song stops, the new one starts from the top
-  if (t === MUSIC.song) { drawMusic(); return; } MUSIC.song = t;
-  if (MUSIC.state !== 'loading') { try { MUSIC.src?.stop(); } catch {} MUSIC.src?.disconnect(); MUSIC.src = null; MUSIC.state = ''; startMusic(); } drawMusic();
-}
-const nextSong = () => setSong(TRACKS[(TRACKS.indexOf(MUSIC.pick) + 1) % TRACKS.length].id);
+function endSong(fade = .25) { const s = MUSIC.src; MUSIC.src = null; MUSIC.state = ''; MUSIC.turn++; if (!s) return; const n = ac.currentTime; s.g.gain.setValueAtTime(1, n); s.g.gain.linearRampToValueAtTime(0, n + fade); s.q.stop(n + fade + .05); s.q.onended = () => { s.q.disconnect(); s.g.disconnect(); }; }
+function playSong(t, fade) { if (t === MUSIC.song && MUSIC.state === 'on') { drawMusic(); return; } MUSIC.song = t; MUSIC.tries = 0; endSong(fade); startMusic(); drawMusic(); }
+/* ---- the jukebox: every song once, in a new order each time round ---- */
+function drawSong() { const l = TRACKS.filter(t => !JUKE.out.has(t.id)); JUKE.bag = JUKE.bag.filter(t => !JUKE.out.has(t.id)); if (!JUKE.bag.length) { JUKE.bag = l.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map(q => q[1]); if (JUKE.bag.length > 1 && JUKE.bag[0] === MUSIC.song) JUKE.bag.push(JUKE.bag.shift()); } return JUKE.bag.shift(); }
+function takeNext() { const t = JUKE.next && !JUKE.out.has(JUKE.next.id) ? JUKE.next : drawSong(); JUKE.next = null; return t; }
+function nextSong(fade) { if (MUSIC.menu) return; if (JUKE.only) { JUKE.only = ''; save('skidloop.songs.only', ''); } const t = takeNext(); if (t === MUSIC.song) { endSong(.2); startMusic(); } else playSong(t, typeof fade === 'number' ? fade : .4); }
+function frSong() { const menu = mode === 'title'; if (menu === MUSIC.menu) return; MUSIC.menu = menu; playSong(menu ? TRACKS[0] : songOf(JUKE.only) || takeNext(), .5); if (!menu && MUSIC.state === 'on') { showRecord(MUSIC.song); MUSIC.end = MUSIC.from + MUSIC.song.loop[1]; } }
+setInterval(() => {                                        // the needle: brings the next song in when this one has had its turn, and wakes a player that has stopped
+  if (!ac || ac.state !== 'running' || !MUSIC.vol) return; if (!MUSIC.state) { startMusic(); return; } if (MUSIC.state !== 'on') return; const n = ac.currentTime, L = MUSIC.song.loop[1] - MUSIC.song.loop[0];
+  if (forever()) { while (MUSIC.end < n + 1) MUSIC.end += L; } else if (n >= MUSIC.end) nextSong(SONG_FADE);
+}, 500);
+function songToggle(id) { if (JUKE.out.has(id)) JUKE.out.delete(id); else if (JUKE.out.size < TRACKS.length - 1) JUKE.out.add(id); else return; save('skidloop.songs.out', [...JUKE.out]); drawMusic(); }
+function songOnly(id) { JUKE.only = JUKE.only === id ? '' : id; save('skidloop.songs.only', JUKE.only); if (JUKE.only && !MUSIC.menu) { if (!MUSIC.vol) setMusic(MUSIC.last || 80); playSong(songOf(id), .4); } drawMusic(); }
+const setSong = id => { if (songOf(id) && JUKE.only !== id) songOnly(id); };
+/* ---- what is on: a record in the corner for a few seconds ---- */
+let recordT = 0;
+function showRecord(t) { const e = $('record'); if (!e || mode === 'title') return; e.style.setProperty('--c', t.dot); e.querySelector('b').textContent = t.name; e.querySelector('small').textContent = t.kind; e.hidden = false; e.classList.remove('bye'); clearTimeout(recordT); recordT = setTimeout(() => { e.classList.add('bye'); recordT = setTimeout(() => { e.hidden = true; }, 500); }, 6500); }
 function mixMusic() { if (MUSIC.state !== 'on') return; const n = ac.currentTime, low = mode === 'pause' && !MUSIC.peek; MUSIC.gain.gain.setTargetAtTime(curve(MUSIC.vol) * MUSIC_TOP * (low ? .75 : 1), n, .12); MUSIC.f.frequency.setTargetAtTime(low ? 520 : 20000, n, low ? .08 : .15); }
-function setMusic(v) { if (v) MUSIC.last = v; MUSIC.vol = v; save('skidloop.vol.music', v); startMusic(); mixMusic(); drawMusic(); }
+function setMusic(v) { if (v) MUSIC.last = v; MUSIC.vol = v; save('skidloop.vol.music', v); if (MUSIC.state === 'again') MUSIC.state = ''; startMusic(); mixMusic(); drawMusic(); }
 const toggleMusic = () => setMusic(MUSIC.vol ? 0 : MUSIC.last || 80);
-function drawMusic() { const t = MUSIC.state === 'failed' ? 'Music: not available here' : 'Music: ' + (MUSIC.vol ? 'on' : 'off'); document.querySelectorAll('[data-music]').forEach(e => { e.textContent = t; }); document.querySelectorAll('[data-vol]').forEach(e => { const v = e.dataset.vol === 'music' ? MUSIC.vol : VOL.fx; e.value = v; e.parentElement.querySelector('output').textContent = v || 'Off'; }); document.querySelectorAll('[data-songs]').forEach(e => { e.innerHTML = TRACKS.map(q => `<button data-id="${q.id}" aria-pressed="${q === MUSIC.pick}"><i style="background:${q.dot}"></i><span style="text-align:left;line-height:1.1">${q.name}<br><small style="font-weight:600;font-size:14px">${q.kind}</small></span></button>`).join(''); }); }
-document.querySelectorAll('[data-songs]').forEach(e => { e.onclick = q => { const b = q.target.closest('button'); if (b) setSong(b.dataset.id); }; });
+function drawMusic() {
+  const t = 'Music: ' + (MUSIC.vol ? 'on' : 'off'); document.querySelectorAll('[data-music]').forEach(e => { e.textContent = t; }); document.querySelectorAll('[data-vol]').forEach(e => { const v = e.dataset.vol === 'music' ? MUSIC.vol : VOL.fx; e.value = v; e.parentElement.querySelector('output').textContent = v || 'Off'; });
+  const one = songOf(JUKE.only), n = TRACKS.length - JUKE.out.size; document.querySelectorAll('[data-songnote]').forEach(e => { e.textContent = one ? `Only ${one.name}, over and over.` : `Shuffling ${n} of ${TRACKS.length} songs.` + (MUSIC.menu || MUSIC.state !== 'on' ? '' : ` Now playing: ${MUSIC.song.name}.`); });
+  document.querySelectorAll('[data-songs]').forEach(e => { if (!e.children.length) e.innerHTML = TRACKS.map(q => `<div class="song" data-id="${q.id}"><button data-in><i style="background:${q.dot}"></i><span>${q.name}<br><small>${q.kind}</small></span></button><button data-only aria-label="Play only ${q.name}" title="Play only this one"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a7 7 0 0 1 7-6h7M15 2l3.500 3L15 8M20 13a7 7 0 0 1-7 6H6M9 22l-3.500-3L9 16"/></svg></button></div>`).join('');
+    for (const r of e.children) { const id = r.dataset.id, [a, b] = r.children; a.setAttribute('aria-pressed', !JUKE.out.has(id)); b.setAttribute('aria-pressed', JUKE.only === id); r.classList.toggle('now', !MUSIC.menu && MUSIC.song.id === id); } });
+}
+document.querySelectorAll('[data-songs]').forEach(e => { e.onclick = q => { const b = q.target.closest('button'), id = b?.closest('.song')?.dataset.id; if (id) 'only' in b.dataset ? songOnly(id) : songToggle(id); }; }); document.querySelectorAll('[data-skip]').forEach(e => { e.onclick = () => nextSong(); });
+document.querySelectorAll('[data-allsongs]').forEach(e => { e.onclick = () => { JUKE.out.clear(); JUKE.only = ''; save('skidloop.songs.out', []); save('skidloop.songs.only', ''); drawMusic(); }; });
 document.querySelectorAll('[data-music]').forEach(e => { e.onclick = toggleMusic; }); document.querySelectorAll('[data-vol]').forEach(e => { e.oninput = () => {
   if (e.dataset.vol === 'music') { clearTimeout(MUSIC.peek); MUSIC.peek = setTimeout(() => { MUSIC.peek = 0; mixMusic(); }, 2500); setMusic(+e.value); return; }      // the pause menu muffles the music: clear it while you listen
   VOL.fx = +e.value; save('skidloop.vol.fx', VOL.fx); if (fx) fx.gain.setTargetAtTime(fxLevel(), ac.currentTime, .03); drawMusic(); const n = performance.now(); if (n - (VOL.t || 0) > 260 && ac?.state === 'running') { VOL.t = n; shot('susp', .6); shot('landroad', .6); }      // something to judge it by

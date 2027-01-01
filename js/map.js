@@ -13,6 +13,7 @@ function drawMap(c, x, y, w, h, bare) {
   const arrow = (q, col) => { const [a, b] = pt(q), f = pt({ x: q.x + Math.sin(q.yaw) * 5, z: q.z + Math.cos(q.yaw) * 5 }); c.save(); c.translate(a, b); c.rotate(Math.atan2(f[1] - b, f[0] - a)); c.beginPath(); c.moveTo(5.6 * u, 0); c.lineTo(-3.8 * u, 4 * u); c.lineTo(-1.8 * u, 0); c.lineTo(-3.8 * u, -4 * u); c.closePath(); c.strokeStyle = INK; c.lineWidth = 2.6 * u; c.stroke(); c.fillStyle = col; c.fill(); c.restore(); };
   for (const r of racers) if (!r.mate && r.cur) dot(r.k, r.c.suit[0] === '#262b2e' ? '#8d95a3' : r.c.suit[0], 2.5);
   for (const g of net.ghosts.values()) { const q = rivals.get(g.peer), b = g.buf.at(-1); if (q || b) dot(q || b, g.color, 3, !q); }
+  if (TRIAL.on && TRIAL.spot) { c.globalAlpha = .75; arrow(TRIAL.spot, SPRAY.yellow); c.globalAlpha = 1; dot(TRIAL.spot, BONE, 1); }
   for (const r of mates()) if (r.cur) arrow(r.k, SEAT_COL[r.c.seat]); arrow(me, SEAT_COL[0]); c.restore();
 }
 let mapN = 0;

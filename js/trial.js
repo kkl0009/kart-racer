@@ -4,20 +4,60 @@
    Each page runs its own clock, so friends can come and go. Nobody can
    touch anybody: friends, and the others on a split screen, are only
    see-through figures, and everyone has their own set of bottles.
-   Three gates round the lap say how you compare with your best, which is
-   kept in this browser with a recording of it, for the ghost.
+   Every lap starts even: half a tank, and the push of a perfect start.
+   Three gates round the lap say how you compare with the ghost you race, or
+   with your best, which is kept in this browser with a recording of it.
+   Ghosts can be swapped: as a file, or by being in the same room.
    THE BOARD holds the best time of each rider on each vehicle. There is
    no server behind the game: it lives in each player's browser, and
    people in the same room swap theirs.
    ================================================================ */
-const TRIAL = { on: false, me: null, rec: null, ghost: load('skidloop.ghost', true), g: null, key: '', twin: null, prev: null, cur: null, gates: null }, trackId = () => evTrack().id || 'test';
+const TRIAL = { on: false, me: null, rec: null, pick: load('skidloop.ghostpick', 'mine'), ending: false, g: null, key: '', twin: null, prev: null, cur: null, gates: null }, trackId = () => evTrack().id || 'test';
 const SPLITS = [.25, .5, .75].map(q => { const bad = s => FEATURES.some(f => s > f.s - 12 && s < f.s + f.len + (f.glide ? 40 : 12)) || HALFPIPES.some(p => s > p.s - 6 && s < p.s + p.len + 6); let s = Math.round(q * N); for (let d = 0; d < 200; d++) { if (!bad(s + d)) return s + d; if (!bad(s - d)) return s - d; } return s; });
 const freshTrial = prog => ({ was: prog, n: 0, from: 0, cps: [], tape: [], laps: [], best: null, last: null, void: false, say: null });
-const recKey = () => 'skidloop.trial.' + trackId();
-function loadRec() { const r = load(recKey(), null); TRIAL.rec = r && Number.isFinite(r.t) && VEHICLES[r.v] && Array.isArray(r.cps) && r.cps.length === 3 && Array.isArray(r.tape) && r.tape.length > 4 ? r : null; }
+const recKey = () => 'skidloop.trial2.' + trackId();
+const okRec = r => !!r && Number.isFinite(r.t) && r.t > 900 && r.t < 36000 && Object.hasOwn(VEHICLES, r.v) && fine(r.cps, 3) && Array.isArray(r.tape) && r.tape.length > 4 && r.tape.length < 4000 && r.tape.every(q => Array.isArray(q) && q.length === 4 + NUMS.length && typeof q[3] === 'string' && q.every((n, i) => i === 3 || Number.isFinite(n)));
+function loadRec() { const r = load(recKey(), null); TRIAL.rec = okRec(r) ? r : null; }
+/* ---- which ghost: none, your own best, or one somebody gave you ---- */
+const GHOSTS = [].concat(load('skidloop.ghosts', [])).filter(okRec).slice(0, 8), rival = () => TRIAL.pick === 'off' ? null : TRIAL.pick === 'mine' ? TRIAL.rec : GHOSTS.find(g => g.id === TRIAL.pick) || TRIAL.rec, toBeat = () => rival() || TRIAL.rec;
+const ghostName = g => g === TRIAL.rec ? 'Best lap' : g.n || 'Friend';
+function pickGhost(id) { TRIAL.pick = id; save('skidloop.ghostpick', id); drawGhosts(); }
+function keepGhost(g) { if (!okRec(g)) return false; const c = { t: g.t, v: g.v, look: cleanLook(g.look || LOOK0), paint: cleanPaint(g.paint, g.v), cps: g.cps, tape: g.tape, n: cleanName(g.n) || 'Friend', id: /^[a-z0-9]{6}$/.test(g.id) ? g.id : 'x' + Math.random().toString(36).slice(2, 7).padEnd(5, '0') }, i = GHOSTS.findIndex(q => q.id === c.id); if (i >= 0) { if (GHOSTS[i].t <= c.t + .005) return true; GHOSTS[i] = c; } else { GHOSTS.unshift(c); if (GHOSTS.length > 8) { const k1 = GHOSTS.findLastIndex(q => q.id !== TRIAL.pick); GHOSTS.splice(k1, 1); } } save('skidloop.ghosts', GHOSTS); drawGhosts(); return true; }
+function dropGhost(id) { const i = GHOSTS.findIndex(g => g.id === id); if (i >= 0) GHOSTS.splice(i, 1); save('skidloop.ghosts', GHOSTS); if (TRIAL.pick === id) TRIAL.pick = 'mine'; drawGhosts(); }
+const myGhost = () => TRIAL.rec && { ...TRIAL.rec, n: net.name, id: deviceId };
+/* as a file */
+async function shareGhost() {
+  const g = myGhost(); if (!g) { ghostSay('Set a lap first. Then there is a ghost to share.'); return; } const f = new File([JSON.stringify({ airtime: 'ghost', track: trackId(), g })], `air-time-ghost-${(g.n.replace(/[^\w-]+/g, '-') || 'me').toLowerCase()}-${fmt(g.t).replace(/[:.]/g, '-')}.json`, { type: 'application/json' });
+  try { if (coarse && navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: 'Air Time ghost' }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); ghostSay('Saved. Send the file to a friend, and they load it here.');
+}
+async function readGhost(f) { try { if (f.size > 1.5e6) throw 0; const q = JSON.parse(await f.text()); if (q.airtime !== 'ghost' || !okRec(q.g)) throw 0; if (q.g.id === deviceId) { ghostSay('That one is your own.'); return; } const id = /^[a-z0-9]{6}$/.test(q.g.id) ? q.g.id : null; keepGhost(q.g); pickGhost(id || GHOSTS[0].id); ghostSay(`Racing ${cleanName(q.g.n) || 'your friend'}, ${fmt(q.g.t)}.`); } catch { ghostSay('That file is not an Air Time ghost.'); } }
+const ghostSay = t => document.querySelectorAll('[data-ghostsay]').forEach(e => { e.textContent = t; });
+/* through the room: your best goes out in small pieces, round and round, and everyone puts it together */
+const PIECE = 450; let parcel = null, parts = new Map();
+const squash = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+async function unsquash(b) { const rd = new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), out = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > 1e6) { rd.cancel(); throw new Error('too big'); } out.push(value); } return new Blob(out).text(); }
+async function wrapGhost(g) { const c = g.tape[0].map((_, i) => i === 3 ? g.tape.map(q => q[3]) : (l => l.map((n, j) => j ? n - l[j - 1] : n))(g.tape.map(q => Math.round(q[i] * (i === 0 ? 10 : 100))))), b = await squash(new TextEncoder().encode(JSON.stringify({ ...g, tape: c }))); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }
+async function openGhost(s) { const g = JSON.parse(await unsquash(Uint8Array.from(atob(s), c => c.charCodeAt(0)))), c = g.tape; if (!Array.isArray(c) || c.length !== 4 + NUMS.length || c.some(l => !Array.isArray(l) || l.length !== c[0].length)) return null; const cols = c.map((l, i) => { if (i === 3) return l; let a = 0; return l.map(n => (a += n) / (i === 0 ? 10 : 100)); }); g.tape = cols[0].map((_, j) => cols.map(l => l[j])); return g; }
+function ghostNews(now) {
+  const want = net.room && evMode().trial && TRIAL.rec && typeof CompressionStream === 'function' ? TRIAL.rec : null; if (!want) { parcel = null; return { q: null }; }
+  const crowd = [...net.ghosts.keys()].join(); if (!parcel || parcel.rec !== want) { const p = parcel = { rec: want, s: '', i: 0, at: 0, crowd: '', left: 0 }; wrapGhost(myGhost()).then(s => { p.s = s; p.n = Math.ceil(s.length / PIECE); p.id = deviceId + Math.round(want.t * 10).toString(36); }).catch(() => {}); }
+  const p = parcel; if (!p.s || !crowd) return { q: null }; if (p.crowd !== crowd) { p.crowd = crowd; p.left = p.n * 5; } if (now - p.at > (p.left > 0 ? 190 : 650)) { p.at = now; p.i = (p.i + 1) % p.n; p.left--; } return { q: [p.id, p.i, p.n, p.s.slice(p.i * PIECE, p.i * PIECE + PIECE)] };
+}
+function hearGhost(g, q) {
+  if (!Array.isArray(q) || q.length !== 4 || !/^[a-z0-9]{7,12}$/.test(q[0]) || !Number.isInteger(q[1]) || !Number.isInteger(q[2]) || q[2] < 1 || q[2] > 400 || q[1] < 0 || q[1] >= q[2] || typeof q[3] !== 'string' || q[3].length > PIECE) return;
+  let o = parts.get(g.peer); if (!o || o.id !== q[0] || o.n !== q[2]) parts.set(g.peer, o = { id: q[0], n: q[2], l: new Map(), done: false }); if (o.done) return; o.l.set(q[1], q[3]); if (o.l.size < o.n) return; o.done = true;
+  openGhost(Array.from({ length: o.n }, (_, i) => o.l.get(i)).join('')).then(r => { if (!r || r.id === deviceId) return; r.n = g.name || r.n; const had = GHOSTS.find(q1 => q1.id === r.id); if (keepGhost(r) && (!had || had.t > r.t + .005)) note(`${r.n}'s ghost: ${fmt(r.t)}`, g.color); }).catch(() => {});
+}
+/* the picker, in the options and in the pause menu */
+function drawGhosts() {
+  document.querySelectorAll('[data-ghosts]').forEach(box => { const row = (id, t, sub, can) => { const b = document.createElement('button'), i = document.createElement('small'); b.dataset.id = id; b.setAttribute('aria-pressed', id === TRIAL.pick || id === 'mine' && TRIAL.pick !== 'off' && rival() === TRIAL.rec && TRIAL.pick !== id); b.disabled = !can; b.append(t); i.textContent = sub; b.append(i); return b; };
+    box.replaceChildren(row('off', 'No ghost', 'Just the clock', true), row('mine', 'My best', TRIAL.rec ? `${VEHICLES[TRIAL.rec.v].name}, ${fmt(TRIAL.rec.t)}` : 'No lap yet', true), ...GHOSTS.map(g => row(g.id, g.n, `${VEHICLES[g.v].name}, ${fmt(g.t)}`, true))); });
+  document.querySelectorAll('[data-ghostdrop]').forEach(b => { const g = GHOSTS.find(q => q.id === TRIAL.pick); b.hidden = !g; if (g) b.textContent = `Remove ${g.n}'s ghost`; });
+}
 function startTrial() {
   endShow(); Object.assign(RACE, { on: false, phase: 'trial', online: false, order: [], t: 0, wait: 0 }); RACE.ents.clear(); rivals.clear(); TRIAL.on = true; stock(true); common(); loadRec(); resetKart(N - 14, 0); k.nos = 50; k.bots = {}; me.stat = newStats(); myWas = k.s; myProg = ahead(k.s); TRIAL.me = freshTrial(myProg); TRIAL.prev = TRIAL.cur = null; fieldRacers();
-  for (const r of racers) if (r.mate) { r.place(N - 14, 0); r.run = null; r.k.nos = 50; r.k.bots = {}; r.k.stat = newStats(); r.k.gone = false; r.trial = freshTrial(r.prog); } gates(true); $('big').textContent = ''; snapCam(); snap(); count = 200; setMode('count');
+  for (const r of racers) if (r.mate) { r.place(N - 14, 0); r.run = null; r.k.nos = 50; r.k.bots = {}; r.k.stat = newStats(); r.k.gone = false; r.trial = freshTrial(r.prog); } gates(true); TRIAL.ending = false; drawGhosts(); $('big').textContent = ''; snapCam(); snap(); count = 200; setMode('count');
 }
 function endTrial() { if (!TRIAL.on) return; TRIAL.on = false; stock(false); gates(false); TRIAL.me = null; TRIAL.g?.drop(); TRIAL.g = null; TRIAL.key = ''; TRIAL.twin?.drop(); TRIAL.twin = null; $('delta').hidden = true; castKey = ''; for (const r of racers) { r.twin?.drop(); r.twin = null; r.trial = null; } }
 /* ---- keeping time, once a step, for whoever is k ---- */
@@ -26,13 +66,14 @@ const tapeRow = t => { const q = myState(0); return [Math.round(t * 10) / 10, q.
 function stepLap(T, prog, r) {
   const d = Math.max(.001, prog - T.was); if (Math.abs(prog - T.was) > 40) T.void = true; T.was = prog; if (T.say && --T.say.n <= 0) T.say = null; if (RACE.t % 4 === 0) T.tape.push(tapeRow(RACE.t - T.from));
   for (;;) {
-    const i = T.cps.length, goal = T.n * N + (i < 3 ? SPLITS[i] : N); if (prog < goal) return; const when = RACE.t - clamp((prog - goal) / d, 0, 1), t = when - T.from, ref = r ? T.best : TRIAL.rec;
-    if (i < 3) { T.cps.push(t); T.say = { name: 'Split ' + (i + 1), t, by: ref ? t - ref.cps[i] : null, n: 170 }; sfx('beep', ref && t > ref.cps[i] ? 392 : 660); continue; }
-    T.tape.push(tapeRow(RACE.t - T.from)); T.laps.push(t); T.last = t; T.say = { name: T.void ? 'Lap not counted' : 'Lap ' + T.laps.length, t, by: ref ? t - ref.t : null, n: 210 };
+    const i = T.cps.length, goal = T.n * N + (i < 3 ? SPLITS[i] : N); if (prog < goal) return; const when = RACE.t - clamp((prog - goal) / d, 0, 1), t = when - T.from, ref = r ? T.best : toBeat(), own = r ? T.best : TRIAL.rec, tag = ref && !r && ref !== TRIAL.rec ? ' vs ' + ghostName(ref) : '';
+    if (i < 3) { T.cps.push(t); T.say = { name: 'Split ' + (i + 1) + tag, t, by: ref ? t - ref.cps[i] : null, n: 170 }; sfx('beep', ref && t > ref.cps[i] ? 392 : 660); continue; }
+    T.tape.push(tapeRow(RACE.t - T.from)); if (!T.void) T.laps.push(t); T.last = t; T.say = { name: T.void ? 'Lap not counted' : 'Lap ' + T.laps.length + tag, t, by: ref ? t - ref.t : null, n: 210 };
     if (!T.void) {
       const v = vid, rank = boardAdd({ id: deviceId + (r ? ':' + r.c.seat : ''), n: r ? r.c.name : net.name, v, t }); if (!T.best || t < T.best.t) T.best = { t, cps: T.cps };
-      if (!ref || t < ref.t) { if (!r) { const rec = { t, v, look: { ...outfit }, paint: { ...paints[vid] }, cps: T.cps, tape: T.tape, when: Date.now() }; TRIAL.rec = rec; save(recKey(), rec); } note(rank && rank < 11 ? `Best lap! No. ${rank}` : 'Best lap!', '#ffd23f'); sfx('tier', 3); } else sfx('tier', 1);
+      if (!own || t < own.t) { if (!r) { const rec = { t, v, look: { ...outfit }, paint: { ...paints[vid] }, cps: T.cps, tape: T.tape, when: Date.now() }; TRIAL.rec = rec; save(recKey(), rec); drawGhosts(); } note(rank && rank < 11 ? `Best lap! No. ${rank}` : 'Best lap!', '#ffd23f'); sfx('tier', 3); } else sfx('tier', 1);
     }
+    k.nos = 50; k.goT = 0; boost('pad', 70);                // every lap starts even
     T.from = when; T.n++; T.cps = []; T.void = false; T.tape = [tapeRow(RACE.t - when)];
   }
 }
@@ -54,9 +95,9 @@ function gates(on) {
 const between = (a, b, u) => { const v = {}; for (const n of NUMS) v[n] = n === 'yaw' ? a.yaw + wrap(b.yaw - a.yaw) * u : lerp(a[n], b[n], u); if (b.p < a.p || a.tr !== b.tr) v.p = u < .5 ? a.p : b.p; return v; }, rowState = r => { const o = { k: r[1], d: r[2], tr: r[3] }; NUMS.forEach((n, i) => { o[n] = r[4 + i]; }); return o; };
 const figure = (v, look, paint, col, name) => { const g = new Ghost('ghost', false); g.color = col; g.paint = paint; g.build(v, cleanLook(look)); if (name) g.label(name); return g; };
 function drawTrial(al, now, dt) {
-  if (!TRIAL.on || mode === 'show' || mode === 'title') return; const rec = TRIAL.ghost ? TRIAL.rec : null, key = rec ? rec.v + rec.t : '';
-  if (key !== TRIAL.key) { TRIAL.key = key; TRIAL.g?.drop(); TRIAL.g = rec ? figure(rec.v, rec.look, rec.paint, SPRAY.yellow, 'Best lap') : null; }
-  if (TRIAL.g) { const t = RACE.t - TRIAL.me.from + (mode === 'race' ? al : 0), l = rec.tape, g = TRIAL.g; if (mode === 'count' || t > rec.t || t < 0) { g.root.visible = false; seatRider(g.m); g.alpha = 0; } else { let a = 0, b = l.length - 1; while (b - a > 1) { const q = a + b >> 1; if (l[q][0] <= t) a = q; else b = q; } const A1 = rowState(l[a]), B1 = rowState(l[b]), jump = Math.hypot(A1.x - B1.x, A1.z - B1.z) > 14, u = jump ? 0 : clamp((t - l[a][0]) / Math.max(.1, l[b][0] - l[a][0]), 0, 1); g.seen = now; g.show(between(A1, B1, u), u < .5 ? A1 : B1, now, dt); } }
+  if (!TRIAL.on || mode === 'show' || mode === 'title') return; const rec = rival(), key = rec ? rec.v + rec.t + (rec.id || '') : '';
+  if (key !== TRIAL.key) { TRIAL.key = key; TRIAL.g?.drop(); TRIAL.g = rec ? figure(rec.v, rec.look, rec.paint, SPRAY.yellow, ghostName(rec)) : null; }
+  if (!TRIAL.g) TRIAL.spot = null; else { const t = RACE.t - TRIAL.me.from + (mode === 'race' ? al : 0), l = rec.tape, g = TRIAL.g; if (mode === 'count' || t > rec.t || t < 0) { g.root.visible = false; seatRider(g.m); g.alpha = 0; TRIAL.spot = null; } else { let a = 0, b = l.length - 1; while (b - a > 1) { const q = a + b >> 1; if (l[q][0] <= t) a = q; else b = q; } const A1 = rowState(l[a]), B1 = rowState(l[b]), jump = Math.hypot(A1.x - B1.x, A1.z - B1.z) > 14, u = jump ? 0 : clamp((t - l[a][0]) / Math.max(.1, l[b][0] - l[a][0]), 0, 1); g.seen = now; const at1 = between(A1, B1, u); TRIAL.spot = { x: at1.x, z: at1.z, yaw: at1.yaw }; g.show(at1, u < .5 ? A1 : B1, now, dt); } }
   if (!splitOn()) return; const c = TRIAL.cur || poseState(), p = TRIAL.prev || c; TRIAL.twin ||= figure(vid, outfit, paints[vid], SEAT_COL[0], 'P1'); TRIAL.twin.seen = now; TRIAL.twin.show(between(p, c, al), c, now, dt);
   for (const r of mates()) { if (!r.view || !r.cur) continue; r.twin ||= figure(r.v, { body: r.c.body, main: r.c.suit[0], accent: r.c.suit[1] }, { main: r.c.paint[0], accent: r.c.paint[1] }, SEAT_COL[r.c.seat], r.c.name); r.twin.seen = now; r.twin.show(r.view, r.cur, now, dt); }
 }
@@ -68,19 +109,31 @@ function trialEyes(vw, t) {
    THE BOARD
    ================================================================ */
 let deviceId = load('skidloop.id', ''); if (!/^[a-z0-9]{6}$/.test(deviceId)) { deviceId = (Math.random().toString(36) + 'abcdef').slice(2, 8); save('skidloop.id', deviceId); } if (!load('skidloop.name', '')) save('skidloop.name', net.name);      // so your times stay yours
-const BOARD_SIZE = 40, CREW_LAPS = { test: [['Fuse', 'bike', 1666.9], ['Moxie', 'pit', 1717.5], ['Pixel', 'kart', 1718], ['Juno', 'bike', 1719.5], ['Duchess', 'quad', 1755.8], ['Dizzy', 'trike', 1789.1], ['Tank', 'buggy', 1811.5]] };      // laps the CPU riders really drove on this track, in frames, as something to aim at
-const boardKey = id => 'skidloop.board.' + id, boards = {}, okTime = e => e && /^[a-z0-9]{6}(:[1-3])?$/.test(e.id) && Object.hasOwn(VEHICLES, e.v) && Number.isFinite(e.t) && e.t > 900 && e.t < 36000;
-const board = (id = trackId()) => boards[id] ??= [].concat(load(boardKey(id), [])).filter(okTime).map(e => ({ ...e, n: cleanName(e.n) || 'Driver' }));
+const BOARD_SIZE = 40, FREE = [1, 2, 3, 5];                // minutes a freestyle run can last
+/* a board is a track's lap times (test), or its trick scores over so many minutes (test-2) */
+const CREW_LAPS = { test: [['Moxie', 'pit', 1773.1], ['Juno', 'bike', 1692.6], ['Pixel', 'kart', 1733.5], ['Brick', 'quad', 1799.1], ['Dizzy', 'trike', 1835.7], ['Tank', 'buggy', 1785.8]] }, CREW_RUNS = { 'test-1': [['Moxie', 'pit', 2340], ['Fuse', 'bike', 1800], ['Pixel', 'kart', 1680], ['Dizzy', 'trike', 1630], ['Brick', 'quad', 1280], ['Juno', 'bike', 1100], ['Tank', 'buggy', 940]], 'test-2': [['Moxie', 'pit', 6200], ['Fuse', 'bike', 3790], ['Juno', 'bike', 3540], ['Dizzy', 'trike', 2960], ['Tank', 'buggy', 2910], ['Brick', 'quad', 2710], ['Pixel', 'kart', 2680]], 'test-3': [['Moxie', 'pit', 7010], ['Fuse', 'bike', 5240], ['Dizzy', 'trike', 5010], ['Juno', 'bike', 4380], ['Pixel', 'kart', 4280], ['Tank', 'buggy', 3910], ['Brick', 'quad', 2940]], 'test-5': [['Moxie', 'pit', 13490], ['Juno', 'bike', 8980], ['Fuse', 'bike', 7810], ['Brick', 'quad', 7170], ['Tank', 'buggy', 6310], ['Dizzy', 'trike', 6170], ['Pixel', 'kart', 6160]] };      // what the CPU riders really managed here, as something to aim at
+const byScore = id => id.includes('-'), boardKey = id => 'skidloop.board2.' + id, boards = {}, BOARD_IDS = ['test', ...FREE.map(n => 'test-' + n)], okLine = (e, id) => e && /^[a-z0-9]{6}(:[1-3])?$/.test(e.id) && Object.hasOwn(VEHICLES, e.v) && Number.isFinite(e.t) && (byScore(id) ? e.t >= 10 && e.t < 5e6 : e.t > 900 && e.t < 36000), better = (a, b, id) => byScore(id) ? a > b + .5 : a < b - .005;
+const board = (id = trackId()) => boards[id] ??= [].concat(load(boardKey(id), [])).filter(e => okLine(e, id)).map(e => ({ ...e, n: cleanName(e.n) || 'Driver' }));
 function boardAdd(e, id = trackId()) {                      // returns where it stands, CPU riders included, if it was an improvement
-  if (!okTime(e)) return 0; const l = board(id), had = l.find(q => q.id === e.id && q.v === e.v); if (had && had.t <= e.t + .005) { if (e.n && had.n !== e.n) { had.n = e.n; save(boardKey(id), l); } return 0; } if (had) Object.assign(had, e); else l.push(e); l.sort((a, b) => a.t - b.t); l.length = Math.min(l.length, BOARD_SIZE); save(boardKey(id), l); boardStamp++; return boardList(id, 99).findIndex(q => q.id === e.id && q.v === e.v) + 1;
+  if (!okLine(e, id)) return 0; const l = board(id), had = l.find(q => q.id === e.id && q.v === e.v); if (had && !better(e.t, had.t, id)) { if (e.n && had.n !== e.n) { had.n = e.n; save(boardKey(id), l); } return 0; } if (had) Object.assign(had, e); else l.push(e); l.sort((a, b) => byScore(id) ? b.t - a.t : a.t - b.t); l.length = Math.min(l.length, BOARD_SIZE); save(boardKey(id), l); return boardList(id, 99).findIndex(q => q.id === e.id && q.v === e.v) + 1;
 }
-let boardStamp = 0, boardTurn = 0, boardAt = 0, boardOut = null;
-const isMine = e => !e.cpu && e.id.slice(0, 6) === deviceId, boardList = (id = trackId(), n = 10) => [...board(id), ...(CREW_LAPS[id] || []).map(([n1, v, t]) => ({ n: n1, v, t, cpu: true, id: 'cpu' }))].sort((a, b) => a.t - b.t).slice(0, n);
+let boardTurn = 0, boardAt = 0, boardOut = null;
+const isMine = e => !e.cpu && e.id.slice(0, 6) === deviceId, boardList = (id = trackId(), n = 10) => [...board(id), ...((byScore(id) ? CREW_RUNS : CREW_LAPS)[id] || []).map(([n1, v, t]) => ({ n: n1, v, t, cpu: true, id: 'cpu' }))].sort((a, b) => byScore(id) ? b.t - a.t : a.t - b.t).slice(0, n);
 /* one line at a time goes out with your presence, and comes round again */
-function boardNews(now) { if (inHeat()) return {}; if (now - boardAt > 900 || !boardOut) { boardAt = now; const l = board('test').slice(0, 20); const e = l[boardTurn++ % Math.max(1, l.length)]; boardOut = e ? ['test', e.id, e.id === deviceId ? net.name : e.n, e.v, Math.round(e.t * 100) / 100] : null; } return boardOut ? { y: boardOut } : {}; }
-function hearTime(y) { if (!Array.isArray(y) || y.length !== 5 || y[0] !== 'test' || typeof y[1] !== 'string' || y[1].slice(0, 6) === deviceId) return; boardAdd({ id: y[1], n: cleanName(y[2]) || 'Driver', v: y[3], t: y[4] }, y[0]); }
-function drawBoard(box, n = 10) {
-  const l = boardList(trackId(), n), T = document.createElement('table'); T.className = 'board'; l.forEach((e, i) => { const r = T.insertRow(); if (isMine(e)) r.className = 'me'; const w = e.id === deviceId ? net.name : e.n; for (const q of [i + 1, w, VEHICLES[e.v].name, fmt(e.t)]) r.insertCell().textContent = q; if (e.cpu) r.cells[1].append(Object.assign(document.createElement('small'), { textContent: ' CPU' })); }); box.replaceChildren(T);
+function boardNews(now) { if (inHeat()) return { y: null }; if (now - boardAt > 700 || !boardOut) { boardAt = now; const l = BOARD_IDS.flatMap(id => board(id).slice(0, 12).map(e => [id, e])), q = l[boardTurn++ % Math.max(1, l.length)]; boardOut = q ? [q[0], q[1].id, q[1].id === deviceId ? net.name : q[1].n, q[1].v, Math.round(q[1].t * 100) / 100] : null; } return { y: boardOut }; }
+function hearTime(y) { if (!Array.isArray(y) || y.length !== 5 || !BOARD_IDS.includes(y[0]) || typeof y[1] !== 'string' || y[1].slice(0, 6) === deviceId) return; boardAdd({ id: y[1], n: cleanName(y[2]) || 'Driver', v: y[3], t: y[4] }, y[0]); }
+function drawBoard(box, n = 10, id = trackId()) {
+  const l = boardList(id, n), T = document.createElement('table'); T.className = 'board'; l.forEach((e, i) => { const r = T.insertRow(); if (isMine(e)) r.className = 'me'; const w = e.id === deviceId ? net.name : e.n; for (const q of [i + 1, w, VEHICLES[e.v].name, byScore(id) ? e.t.toLocaleString('en-US') : fmt(e.t)]) r.insertCell().textContent = q; if (e.cpu) r.cells[1].append(Object.assign(document.createElement('small'), { textContent: ' CPU' })); }); if (!l.length) T.insertRow().insertCell().textContent = 'Nobody yet.'; box.replaceChildren(T);
+}
+/* ---- ending a session ---- */
+function endSession() { TRIAL.ending = true; $('pause').hidden = true; $('ended').hidden = false; navTo(null); navBox = null; drawEnd(); sfx('pick'); }
+function stayOn() { TRIAL.ending = false; $('ended').hidden = true; setMode(resumeTo); }
+function drawEnd() {
+  const T = TRIAL.me, best1 = T.laps.length ? Math.min(...T.laps) : null, rec = TRIAL.rec, top = best1 !== null && rec && best1 <= rec.t + .005, q = me.stat, mean = T.laps.length ? T.laps.reduce((a, b) => a + b, 0) / T.laps.length : null, on = boardList(trackId(), 99).findIndex(isMine) + 1;
+  $('endsub').textContent = `${evTrack().name}, ${VEHICLES[vid].name}`; const big = (name, v, sub) => { const d = document.createElement('div'), a = document.createElement('small'), b = document.createElement('b'), c = document.createElement('span'); a.textContent = name; b.textContent = v; c.textContent = sub || ''; d.append(a, b, c); return d; };
+  $('endbig').replaceChildren(big('Best ever', rec ? fmt(rec.t) : '–', rec ? (top ? 'Set this session!' : `${VEHICLES[rec.v].name}${rec.when ? ', ' + new Date(rec.when).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}`) : 'No lap yet'), big('Best this session', best1 === null ? '–' : fmt(best1), best1 !== null && rec && !top ? signed(best1 - rec.t) + ' on your best' : ''), big('Laps done', T.laps.length, mean === null ? '' : 'average ' + fmt(mean)));
+  const E = $('endtable'); E.replaceChildren(); for (const [n, v] of [['Place on the board', on ? ORDINAL(on).toLowerCase() : '–'], ['Riding time', clockOf(q.time)], ['Distance', (q.dist * MILE).toFixed(2) + ' mi'], ['Top speed', Math.round(q.top * MPH) + ' mph'], ['Tricks landed', q.tricks], ['Wipeouts', q.wipe], ...mates().map(r => [`${r.c.name}'s best`, r.trial?.best ? fmt(r.trial.best.t) : '–'])]) { const r = E.insertRow(); r.insertCell().textContent = n; r.insertCell().textContent = v; }
+  const l = $('endlaps'); l.replaceChildren(...T.laps.slice(-12).map((t, i) => { const e = document.createElement('li'); e.textContent = `Lap ${Math.max(0, T.laps.length - 12) + i + 1}  ${fmt(t)}`; if (t === best1) e.className = 'top'; return e; })); $('endgo').textContent = net.room && !boss() ? 'Leave room' : 'Main menu'; $('endshare').hidden = !rec; ghostSay('');
 }
 /* ================================================================
    SESSION STATS  View (or Tab) lays these over the game, in any mode.

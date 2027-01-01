@@ -5,8 +5,8 @@
 <title>Air Time</title>
 <meta name="claude:search" content="Air Time (first called Skidloop) is an original 3D arcade stunt racing prototype in the style of early 2000s console extreme sports games, on a dirt-lot track covered in graffiti, with riders in race suits and full-face helmets whose colours and build you choose, a kart that drifts wide and a bike that leans in tight and does wheelies, and a quad that powerslides and shrugs off rough ground. A pink ramp launches either one into a glide on a folded-paper wing. The road can be asphalt, grass, sand, mud, snow, ice or a mix, each with its own grip and tyre tracks. Oil, pits, water and lava can be switched on. Weather runs from clear to light rain, rain, downpour, thunderstorm and snowfall, at dawn, day, sunset, night or a moving clock. Drive with an Xbox controller, touch controls on a phone, or a keyboard: hop, drift to charge two boost tiers, trick off ramps, hit boost pads. Each vehicle has twelve air tricks made from a direction and one or two buttons. A separate trick park loops over jumps for practice. Online rooms let several people drive at once and see each other as ghosts. An original heavy rock track plays behind it. Has live physics tuning sliders and telemetry. Also known as: kart racer, drift handling sandbox, kart physics test level.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link rel="stylesheet" href="css/style.css?v=44">
-<link rel="stylesheet" href="css/front.css?v=44">
+<link rel="stylesheet" href="css/style.css?v=46">
+<link rel="stylesheet" href="css/front.css?v=46">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -55,15 +55,18 @@
     <p id="optnote"></p>
     <div class="cols">
       <div>
+        <div id="optlimit" hidden><h3 class="rowname">Time limit</h3><div class="roads four" id="optlimits" role="group" aria-label="Time limit"></div></div>
         <div id="optlaps"><h3 class="rowname">Laps</h3><div class="roads five" data-laps role="group" aria-label="Laps"></div></div>
         <div id="optcpus"><h3 class="rowname">CPU riders</h3><div class="roads six" data-racers role="group" aria-label="CPU riders"></div></div>
         <div id="optlevel"><h3 class="rowname">CPU difficulty</h3><div class="roads four" id="optlevels" role="group" aria-label="CPU difficulty"></div></div>
+        <div id="optrival" class="onlytrial"><h3 class="rowname">Race against</h3><div class="ghosts" data-ghosts role="group" aria-label="Race against"></div><div class="row tight"><button id="ghostload">Load a ghost</button><button data-ghostshare>Share my ghost</button><button data-ghostdrop hidden></button></div><input type="file" id="ghostfile" accept=".json,application/json" hidden><p class="songhelp" data-ghostsay role="status"></p></div>
         <label id="nameline" hidden>Your name on the board<input id="boardname" maxlength="14" autocomplete="off" spellcheck="false"></label>
-        <div class="row"><button class="go" id="optgo" data-first>Start</button><button data-ghost id="optghost">Best-lap ghost: on</button></div>
+        <button class="go" id="optgo" data-first>Start</button>
       </div>
       <div>
         <div id="optsky"><h3 class="rowname">Weather</h3><div class="roads" data-wx role="group" aria-label="Weather"></div>
         <h3 class="rowname">Time of day</h3><div class="roads" data-tod role="group" aria-label="Time of day"></div></div>
+        <div id="opthigh" hidden><h3 class="rowname" id="highhead"></h3><div id="optscores"></div><p class="aside">Kept in your browser. People in your room swap scores with you.</p></div>
         <div id="opttrial" hidden><h3 class="rowname">Best times</h3><div id="optboard"></div><p class="aside">Kept in your browser. People in your room swap times with you.</p></div>
       </div>
     </div>
@@ -77,8 +80,11 @@
       <div>
         <h3 class="rowname">Volume</h3>
         <div class="vols"><label><span>Music</span><input type="range" data-vol="music" min="0" max="100" step="5"><output></output></label><label><span>Effects</span><input type="range" data-vol="fx" min="0" max="100" step="5"><output></output></label></div>
-        <h3 class="rowname">Song on the track</h3>
-        <div class="roads wide" data-songs role="group" aria-label="Song on the track"></div>
+        <h3 class="rowname">Songs on the track</h3>
+        <p class="songnote" data-songnote></p>
+  <div class="row tight"><button data-allsongs>Shuffle all</button></div>
+  <div class="songs" data-songs role="group" aria-label="Songs on the track"></div>
+  <p class="songhelp">Lit songs are in the rotation. The arrows play one song over and over.</p>
       </div>
       <div><div id="sysslot"></div>
         <table class="keys"><thead id="keyhead"></thead><tbody id="keyrows"></tbody></table><div data-tricks></div>
@@ -91,11 +97,15 @@
 
 <section id="pause" hidden>
   <h1>Paused</h1>
-  <div class="row"><button class="go" id="resume">Resume</button><button id="restart">Restart</button><button id="recover">Back to track</button><button id="openstats">Stats</button><button data-ghost id="pghost" hidden>Best-lap ghost: on</button><button id="opentune">Tuning</button><button id="quit">Quit to menu</button></div>
+  <div class="row"><button class="go" id="resume">Resume</button><button id="restart">Restart</button><button id="recover">Back to track</button><button id="openstats">Stats</button><button id="opentune">Tuning</button><button id="quit">Quit to menu</button></div>
+  <div id="ptrial" hidden><h3 class="rowname">Race against</h3><div class="ghosts" data-ghosts role="group" aria-label="Race against"></div><div class="row tight"><button data-ghostshare>Share my ghost</button></div><p class="songhelp" data-ghostsay role="status"></p></div>
   <h3 class="rowname">Volume</h3>
   <div class="vols"><label><span>Music</span><input type="range" data-vol="music" min="0" max="100" step="5"><output></output></label><label><span>Effects</span><input type="range" data-vol="fx" min="0" max="100" step="5"><output></output></label></div>
-  <h3 class="rowname">Song</h3>
-  <div class="roads wide" data-songs role="group" aria-label="Song"></div>
+  <h3 class="rowname">Music</h3>
+  <p class="songnote" data-songnote></p>
+  <div class="row tight"><button data-allsongs>Shuffle all</button><button data-skip>Next song</button></div>
+  <div class="songs" data-songs role="group" aria-label="Songs"></div>
+  <p class="songhelp">Lit songs are in the rotation. The arrows play one song over and over.</p>
   <div id="proam">
   <h2 style="font-size:20px;margin:22px 0 8px">Vehicle, rider and sky</h2>
   <h3 class="rowname">Vehicle</h3>
@@ -118,11 +128,19 @@
   <p style="font-size:17px">Choose an action, then press the button you want for it.</p>
   <div id="remap" style="display:grid;gap:8px"></div>
   <div class="row" style="margin-top:12px"><button id="remapreset">Default buttons</button><button id="mute">Sound: on</button><button data-music>Music: on</button><button id="look2003">Low-res console picture: on</button><button id="flash">Lightning flashes: on</button><button id="autogas">Touch auto-drive: on</button></div>
-  <p style="font-size:15px;margin:6px 0 0">Music: fourteen original songs made for this game. Drums from <a href="https://github.com/sfzinstruments/DrumGizmo.MuldjordKit" target="_blank" rel="noopener" style="color:inherit">MuldjordKit</a> by Lars Muldjord and DrumGizmo (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:inherit">CC BY 4.0</a>), processed and mixed. More drums from <a href="https://github.com/sfzinstruments/DrumGizmo.DRSKit" target="_blank" rel="noopener" style="color:inherit">DRSKit</a> by DrumGizmo (CC BY 4.0), Big Rusty Drums and Frankensnare by Karoryfer Samples (CC0), and Virtuosity Drums by Versilian Studios (CC0). Guitars and basses from Karoryfer Samples (CC0), plus a Fender guitar from the FreePats project (CC0) and a <a href="https://github.com/nyanshell/nyanshell.strat" target="_blank" rel="noopener" style="color:inherit">Stratocaster</a> by Gestalt LUR (MIT licence, notice in songs/CREDITS.txt). Electric piano from <a href="https://github.com/sfzinstruments/jlearman.jRhodes3d" target="_blank" rel="noopener" style="color:inherit">jRhodes3d</a> by Jeff Learman (CC BY 4.0). Strings and horns from VSCO 2 Community Edition (CC0). Slap bass modelled for this game.</p>
+  <p style="font-size:15px;margin:6px 0 0">Music: sixteen original songs made for this game. Drums from <a href="https://github.com/sfzinstruments/DrumGizmo.MuldjordKit" target="_blank" rel="noopener" style="color:inherit">MuldjordKit</a> by Lars Muldjord and DrumGizmo (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:inherit">CC BY 4.0</a>), processed and mixed. More drums from <a href="https://github.com/sfzinstruments/DrumGizmo.DRSKit" target="_blank" rel="noopener" style="color:inherit">DRSKit</a> by DrumGizmo (CC BY 4.0), Big Rusty Drums and Frankensnare by Karoryfer Samples (CC0), and Virtuosity Drums by Versilian Studios (CC0). Guitars and basses from Karoryfer Samples (CC0), plus a Fender guitar from the FreePats project (CC0) and a <a href="https://github.com/nyanshell/nyanshell.strat" target="_blank" rel="noopener" style="color:inherit">Stratocaster</a> by Gestalt LUR (MIT licence, notice in songs/CREDITS.txt). Electric piano from <a href="https://github.com/sfzinstruments/jlearman.jRhodes3d" target="_blank" rel="noopener" style="color:inherit">jRhodes3d</a> by Jeff Learman (CC BY 4.0). Strings and horns from VSCO 2 Community Edition (CC0). Slap bass modelled for this game.</p>
   <p style="font-size:15px;margin:6px 0 0">Sounds: engines modelled for Air Time. Impacts, mud and water edited from <a href="https://github.com/stuntrally/stuntrally3" target="_blank" rel="noopener" style="color:inherit">Stunt Rally 3</a> recordings by Halleck, CryHam, cgeffex and justinbw (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:inherit">CC BY 4.0</a>). Tyre squeal and knocks from <a href="https://github.com/KenneyNL/Starter-Kit-Racing" target="_blank" rel="noopener" style="color:inherit">Kenney</a> (CC0). Voices by <a href="https://freesound.org/people/alex36917/sounds/585604/" target="_blank" rel="noopener" style="color:inherit">alex36917</a> and <a href="https://freesound.org/people/AderuMoro/sounds/213295/" target="_blank" rel="noopener" style="color:inherit">AderuMoro</a> (CC BY 4.0, edited), Reitanna, Legnalegna55 and micahlg (CC0), and punches (CC0), collected in <a href="https://github.com/Fris0uman/CDDA-Soundpacks" target="_blank" rel="noopener" style="color:inherit">CC-Sounds</a>.</p>
   </div></div>
   <div class="pad" data-pad style="margin-top:16px"></div>
   <div class="padbar"><b>A</b> choose <b class="r">B</b> back <kbd data-b="4">LB</kbd> <kbd data-b="5">RB</kbd> jump</div>
+</section>
+
+<section id="ended" hidden aria-label="Session over">
+  <h1>Session over</h1><p id="endsub"></p>
+  <div id="endbig"></div>
+  <div class="two-up"><table id="endtable"></table><ol id="endlaps"></ol></div>
+  <div class="row"><button class="go" id="endgo">Main menu</button><button id="endstay">Keep riding</button><button id="endshare" data-ghostshare>Share my ghost</button></div><p class="songhelp" data-ghostsay role="status"></p>
+  <div class="padbar"><b>A</b> choose <b class="r">B</b> back</div>
 </section>
 
 <div id="hud" hidden>
@@ -144,6 +162,7 @@
 </div>
 
 <canvas id="views" hidden role="img" aria-label="Split screen dials"></canvas>
+<div id="record" hidden role="status"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#141217"/><g fill="none" stroke="#ffffff38" stroke-width="1.4"><circle cx="32" cy="32" r="27"/><circle cx="32" cy="32" r="23"/><circle cx="32" cy="32" r="19"/></g><path d="M32 5a27 27 0 0 1 23 13L42 26a12 12 0 0 0-10-6z" fill="#ffffff30"/><circle cx="32" cy="32" r="12.500" fill="var(--c)"/><path d="M26 29h9" stroke="#141217" stroke-width="2.500" stroke-linecap="round"/><circle cx="32" cy="32" r="2.600" fill="#f4eee0"/></svg><div><b></b><small></small></div></div>
 <div id="delta" hidden role="status"><small></small><b></b><i></i></div>
 <section id="stats" hidden aria-label="Session stats"><header><div><h2 id="statshead"></h2><p id="statssub"></p></div><button id="statsclose">Close</button></header><div class="two-up"><table id="statstable"></table><div id="statsboard" hidden></div></div></section>
 <div id="photo" hidden role="status"></div>
@@ -153,6 +172,7 @@
   <div class="scroll"><table id="restable"></table></div>
   <p id="resnote"></p><p id="reswait" hidden></p>
   <div class="row"><button class="go" id="resagain">Race again</button><button id="resmore">See the details</button><button id="resnew">New track</button><button id="resmenu">Main menu</button></div>
+  <div id="resboard" hidden></div>
   <div class="padbar"><b>A</b> choose <b class="r">B</b> back</div>
 </section>
 
@@ -183,7 +203,7 @@
 <script type="module">
 /* Starts the game. The files in js/ share one set of names and run in this order. Raise VERSION with every update, so
    everyone gets the new files together instead of a mix of old and new. */
-const VERSION = '44', FILES = ['core', 'tuning', 'track', 'input', 'physics', 'stage', 'street-art', 'shapes', 'vehicles', 'rider', 'tricks', 'acting', 'paraglider', 'level', 'roads', 'hazards', 'sky', 'picture', 'sound', 'music', 'game', 'nitrous', 'draw', 'relay', 'online', 'racers', 'kicks', 'hud', 'race', 'host', 'split', 'map', 'trial', 'garage', 'menu', 'interface', 'front', 'main'];
+const VERSION = '46', FILES = ['core', 'tuning', 'track', 'input', 'physics', 'stage', 'street-art', 'shapes', 'vehicles', 'rider', 'tricks', 'acting', 'paraglider', 'level', 'roads', 'hazards', 'sky', 'picture', 'sound', 'music', 'game', 'nitrous', 'draw', 'relay', 'online', 'racers', 'kicks', 'hud', 'race', 'host', 'split', 'map', 'trial', 'garage', 'menu', 'interface', 'front', 'main'];
 const say = t => { const b = document.getElementById('start'); b.disabled = !!t; b.textContent = t || 'Press start'; };
 window.asset = path => path + '?v=' + VERSION; window.gameVersion = VERSION; say('Loading…');
 try {

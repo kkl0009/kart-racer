@@ -122,7 +122,7 @@ class Racer {
   /* ---- one step ---- */
   step(waiting) {
     this.drive(() => {
-      const gap = this.prog - pace; P.topSpeed = this.top * this.c.skill * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
+      const gap = RACE.free ? 0 : this.prog - pace; P.topSpeed = this.top * this.c.skill * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
       if (waiting) { stepKart(IDLE); k.speed = 0; k.revving = this.rev && count < 175 - this.rev * 1.2 ? Math.min(99, 175 - count) : 0; }
       else { k.revving = 0; stepKick(); const inp = k.down ? IDLE : this.think(); if (k.down) { this.holding = 0; this.ask = null; } else this.grudge(); stepKart(inp); stepCheer(); statStep(); }
       if (k.oiled && k.spin && k.act?.id !== 'M:0') startAct('M:0', MAD.dur);

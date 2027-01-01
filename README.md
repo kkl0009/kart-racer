@@ -38,7 +38,7 @@ Cups and tracks are listed in `CUPS` near the top of `js/front.js`. Put a pictur
 | `split` | split screen: extra players, their views, dials and menu |
 | `map` | the map in the corner |
 | `hud` | the painted clock, lap count and place |
-| `trial` | time trials, the best-times board, and the session stats panel |
+| `trial` | time trials, ghosts and sharing them, the boards of best times and scores, session stats |
 | `garage` | the garage behind the character select |
 | `front` | title screen, main menu, cups, character select, event options |
 | `menu` | moving round the menus with a controller |

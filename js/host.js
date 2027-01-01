@@ -42,14 +42,14 @@ const seatOf = (i, people) => { const front = RACE.cpus >> 1; return i < front ?
 const pack = d => [d.x, d.y, d.z, d.yaw, d.ang, d.t, d.sd, d.tip, d.up || 0].map(r3); let boots = [], bootN = 0;
 function botNews() {                                        // called each time the host sends
   if (!boss() || !inHeat() && !racers.length) return null; const now = performance.now(); boots = boots.filter(q => now - q.at < 2500);
-  return { id: heatId(), c: inHeat() ? RACE.cpus : 0, o: RACE.grid, m: mateCast().map(c => [c.seat, c.name, ...Object.values(c.set)]), t: Math.round(RACE.stamp || now), x: boots.map(q => q.n), n: racers.map(r => { const c = r.cur, u = r.run; return c ? [c.k, c.d, c.tr, NUMS.map(n => r3(c[n])), Math.round(r.prog * 10) / 10, u && u.fin !== null ? r3(u.fin) : 0, r3(u && bestOf(u) || 0), u && u.fin !== null ? STATS.map(q => Math.round(r.k.stat?.[q] || 0)) : 0, c.down ? pack(c.down) : 0] : 0; }) };
+  return { id: heatId(), c: inHeat() ? RACE.cpus : 0, o: RACE.grid, m: mateCast().map(c => [c.seat, c.name, ...Object.values(c.set)]), t: Math.round(RACE.stamp || now), x: boots.map(q => q.n), n: racers.map(r => { const c = r.cur, u = r.run; return c ? [c.k, c.d, c.tr, NUMS.map(n => r3(c[n])), RACE.free ? r.k.stat?.score || 0 : Math.round(r.prog * 10) / 10, u && u.fin !== null ? r3(u.fin) : 0, r3(u && bestOf(u) || 0), u && u.fin !== null ? STATS.map(q => Math.round(r.k.stat?.[q] || 0)) : 0, c.down ? pack(c.down) : 0] : 0; }) };
 }
 const fine = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
 let news = null;
 function hearBots(b) {
   if (boss() || !b || typeof b !== 'object' || typeof b.id !== 'string' || !Number.isInteger(b.c) || b.c < 0 || b.c > CREW.length || !Array.isArray(b.o) || b.o.length > ROOM_MAX + 3 || !Array.isArray(b.m) || b.m.length > 3 || !Array.isArray(b.n) || !Number.isFinite(b.t)) return; news = b; b.at = performance.now(); b.mates = b.m.filter(q => Array.isArray(q) && [1, 2, 3].includes(q[0])).map(([i, name, v, body, main, accent, p1, p2]) => mateOf(cleanMate({ v, body, main, accent, p1, p2 }, i - 1), i, cleanName(name) || 'P' + (i + 1))); if (b.id !== heatId()) return;
   racers.forEach((r, i) => { const q = b.n[i]; if (!(r instanceof Stand) || !Array.isArray(q) || q.length !== 9 || !fine(q[3], NUMS.length) || !q.slice(4, 7).every(Number.isFinite)) return; const was = r.g.buf.at(-1);
-    r.g.take({ t: b.t, k: q[0], d: q[1], r: q[2], n: q[3], w: q[8] }); const s = r.g.buf.at(-1); if (!s || s === was) return; s.prog = q[4]; if (r.run && onTape(q[4])) r.run.tape.push({ t: s.t * .06, s });
+    r.g.take({ t: b.t, k: q[0], d: q[1], r: q[2], n: q[3], w: q[8] }); const s = r.g.buf.at(-1); if (!s || s === was) return; s.prog = q[4]; if (r.run && !RACE.free && onTape(q[4])) r.run.tape.push({ t: s.t * .06, s });
     if (r.run && q[5] > 0) { r.run.fin = q[5]; r.run.splits = [q[6] || q[5]]; if (fine(q[7], STATS.length)) r.k.stat = Object.fromEntries(STATS.map((n, j) => [n, q[7][j]])); } });
   if (Array.isArray(b.x)) for (const e of b.x.slice(0, 20)) { if (!Array.isArray(e) || !Number.isInteger(e[0]) || e[0] <= net.heard) continue; net.heard = e[0]; const r = racers[e[2]]; if (e[1] === myId() && r) hurt(me, r.k); }
 }

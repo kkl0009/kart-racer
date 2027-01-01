@@ -47,7 +47,7 @@ function recover() {
 function setMode(m) {
   if (m === 'pause') { resumeTo = mode; navAt = navBox = null; if (typeof FRONT !== 'undefined') $('syshome').append($('sysopts')); }
   if (mode === 'title' && m !== 'title') dropFront(); if (m === 'title') clearFx(); mode = m; if (m !== 'race' && m !== 'count') toggleStats(false); pauseParts(); if (typeof FRONT !== 'undefined') frSong(); $('title').hidden = m !== 'title'; $('pause').hidden = m !== 'pause'; $('hud').hidden = m === 'title' || m === 'show'; if (m === 'pause') { drawRaceMenu(); drawRules(); }
-  $('big').style.visibility = m === 'pause' ? 'hidden' : ''; if (m === 'pause') drawRemap();
+  if (m !== 'pause') { TRIAL.ending = false; $('ended').hidden = true; } $('big').style.visibility = m === 'pause' ? 'hidden' : ''; if (m === 'pause') drawRemap();
   if (m !== 'title') document.activeElement?.blur?.();
   TC.clear(); drawTouch(); mixMusic(); if (net.room) netSend(performance.now(), true);
 }
@@ -84,7 +84,7 @@ function tick(inp) {
     const on = k.surf; motor.gas = inp.accel ? 1 : 0; motor.brake = inp.brake && !inp.accel ? 1 : 0; if (k.down) motor.gas = motor.brake = 0; if (inp.kickHit) kick(inp.stick < -.3 ? 'left' : 'right'); stepKick(); stepKart(inp); stepCheer(); stepNitro(); unbreak(); stepRacers(); raceStep(); lapT++;
     if (road === 'mixed' && k.surf !== on && k.grounded && !k.feat && ALL[k.surf] && k.surf !== shownSurf) { shownSurf = k.surf; if (!noteT) note(ALL[k.surf].name, '#fff8e8'); }
     const sec = Math.floor(k.s / N * GATES);
-    if (TRIAL.on) ; else if (Math.abs(k.l) < HALF + 1) { if (sec === gate + 1 || (gate === 0 && sec === 2)) gate = sec; else if (sec === 0 && gate === GATES - 1) { gate = 0; last = lapT; if (me.stat && !RACE.on) { me.stat.laps++; me.stat.bestLap = Math.min(me.stat.bestLap || 1e9, lapT); } if (!mixedLap && (!best || lapT < best)) { best = lapT; save(bestKey(), best); note('Best lap', '#ffd23f'); } lap++; lapT = 0; mixedLap = false; } }
+    if (TRIAL.on || RACE.free) ; else if (Math.abs(k.l) < HALF + 1) { if (sec === gate + 1 || (gate === 0 && sec === 2)) gate = sec; else if (sec === 0 && gate === GATES - 1) { gate = 0; last = lapT; if (me.stat && !RACE.on) { me.stat.laps++; me.stat.bestLap = Math.min(me.stat.bestLap || 1e9, lapT); } if (!mixedLap && (!best || lapT < best)) { best = lapT; save(bestKey(), best); note('Best lap', '#ffd23f'); } lap++; lapT = 0; mixedLap = false; } }
   }
   stepFx(); stepCam(inp);
   if (noteT) noteT--;
