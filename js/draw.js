@@ -54,8 +54,8 @@ function poseVehicle(m, vehicle, s, T, al) {
 }
 /* one arm up with a bomb in it, and the throw: over the top, or a flick back over the shoulder */
 function bombArm(pose, toss, w, caged) {
-  const H = pose.hips, x = caged ? .44 : .36, y = H[1] + (caged ? .74 : .9), z = H[2], hold = [-x, y, z + (caged ? .2 : .04)]; let to = hold, q = w, tw = -.18 * w, lean = 0;
-  if (toss) { const u = toss.u, go = smooth(u / .28), home = smooth((u - .55) / .45), end = toss.id === 'B:f' ? [-.16, y - .12, z + .74] : [-x * .8, y - .1, z - .62]; q = 1; to = hold.map((n, i) => lerp(lerp(n, end[i], go), n, home)); if (!w) q = 1 - home; const k1 = go * (1 - home); tw = (toss.id === 'B:f' ? .55 : -.7) * k1 - .18 * (1 - k1); lean = (toss.id === 'B:f' ? .3 : -.22) * k1; }
+  const H = pose.hips, x = caged ? .7 : .36, y = H[1] + (caged ? .55 : .9), z = H[2], hold = [-x, y, z + (caged ? .12 : .04)]; let to = hold, q = w, tw = -.18 * w, lean = 0;
+  if (toss) { const u = toss.u, go = smooth(u / .28), home = smooth((u - .55) / .45), end = toss.id === 'B:f' ? (caged ? [-.66, y + .05, z + .5] : [-.16, y - .12, z + .74]) : [-x * .8, y - .1, z - .62]; q = 1; to = hold.map((n, i) => lerp(lerp(n, end[i], go), n, home)); if (!w) q = 1 - home; const k1 = go * (1 - home); tw = (toss.id === 'B:f' ? .55 : -.7) * k1 - .18 * (1 - k1); lean = (toss.id === 'B:f' ? .3 : -.22) * k1; }
   pose.hR = pose.hR.map((n, i) => lerp(n, to[i], q)); pose.tor[1] += tw; pose.tor[0] += lean; pose.head[1] -= tw * .7;
 }
 /* the chase camera, for whoever is k. v = where they are drawn, CA = where the camera was a step ago */

@@ -123,7 +123,7 @@ class Racer {
   step(waiting) {
     if (BT.on && mode === 'race') { if (this.k.gone) return; if (batHold(this.k)) { waiting = true; this.k.held1 = true; this.k.about = null; this.k.drift = 0; } else if (this.k.held1) { this.k.held1 = false; this.drive(() => boost('pad', this.rev || 30)); } }
     this.drive(() => {
-      const gap = RACE.free || RACE.bat && RACE.bat !== 'bomb' ? 0 : this.prog - pace; P.topSpeed = this.top * this.c.skill * (BT.on && BT.kind !== 'bomb' ? (isIt(slotOf(this.k)) ? 1.04 : this.scared ? .95 : .74) : 1) * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
+      const gap = RACE.free || RACE.bat ? 0 : this.prog - pace; P.topSpeed = this.top * this.c.skill * (BT.on && BT.kind !== 'bomb' ? (isIt(slotOf(this.k)) ? .985 : this.scared ? 1 : .78) : 1) * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
       if (waiting) { stepKart(IDLE); k.speed = 0; k.revving = this.rev && count < 175 - this.rev * 1.2 ? Math.min(99, 175 - count) : 0; }
       else { k.revving = 0; stepKick(); const inp = k.down ? IDLE : BT.on ? batThink(this) : this.think(); if (k.down) { this.holding = 0; this.ask = null; } else this.grudge(); stepKart(inp); stepCheer(); statStep(); }
       if (k.oiled && k.spin && k.act?.id !== 'M:0') startAct('M:0', MAD.dur);
