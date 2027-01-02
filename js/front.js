@@ -16,19 +16,20 @@ const MODES = [
   { id: 'versus', name: 'Versus Race', col: SPRAY.pink, kind: 'race', say: 'Pick a track, pick the laps, and settle it.' },
   { id: 'trial', name: 'Time Trial', col: SPRAY.cyan, kind: 'open', trial: true, say: 'As many laps as you want. Your best one goes on the board, and comes back as a ghost to chase.' },
   { id: 'free', name: 'Freestyle', col: SPRAY.orange, kind: 'race', free: true, say: 'Tricks, drifts, wheelies and nitrous all score. String them together to multiply it. Highest score when time is up wins.' },
-  { id: 'battle', name: 'Battle', col: SPRAY.red, kind: 'open', draft: true, say: 'Kick first, apologise never.' },
+  { id: 'battle', name: 'Battle', col: SPRAY.red, kind: 'race', bat: true, say: 'Infection, Hot Potato and Bomb Squad. Kick first, apologise never.' },
   { id: 'remix', name: 'Remix', col: SPRAY.violet, kind: 'open', draft: true, say: 'The party mode: random challenges out of every other mode, and a few found nowhere else.' },
   { id: 'roam', name: 'Free Roam', col: SPRAY.yellow, kind: 'open', say: 'No clock, no positions. Learn the track, find the lines, drive with friends.' },
 ];
 const CUPS = Array.from({ length: 8 }, (_, c) => ({ name: 'Cup ' + (c + 1), col: [SPRAY.acid, SPRAY.cyan, SPRAY.pink, SPRAY.yellow, SPRAY.orange, SPRAY.violet, '#4be39a', SPRAY.red][c], tracks: Array.from({ length: 4 }, (_, t) => c + t ? { name: 'Track ' + (c * 4 + t + 1) } : { name: 'Test Track', pic: 'img/track-1.jpg' }) }));
 const LEVELS = [['Easy', false], ['Normal', true], ['Hard', false], ['Brutal', false]], GP_LAPS = 3, POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];      // difficulties other than Normal are still to come
-const FRONT = { at: 'press', mode: 0, cup: 0, track: 0, ev: 0, race: 0, cpus: null, in: 0, late: 0, ready: [false, false, false, false], row: [0, 0, 0, 0], since: 0, pts: [], hot: null, nav: [{}, {}, {}, {}], key: '', list: '', was: null };
+const FRONT = { at: 'press', mode: 0, bat: 0, cup: 0, track: 0, ev: 0, race: 0, cpus: null, in: 0, late: 0, ready: [false, false, false, false], row: [0, 0, 0, 0], since: 0, pts: [], hot: null, nav: [{}, {}, {}, {}], key: '', list: '', was: null };
 const evMode = () => MODES[FRONT.mode], evCup = () => CUPS[FRONT.cup], evTrack = () => evCup().tracks[evMode().id === 'gp' ? FRONT.race : FRONT.track], isGP = () => evMode().id === 'gp';
-/* who may pick the sky: cups, time trials and freestyle always run on a clear day, so results compare */
+/* who may pick the sky: cups, time trials and freestyle always run in clear weather, so results compare.
+   The time of day only changes the light, so time trials may pick that */
 let freeMin = load('skidloop.free', 2); if (!FREE.includes(freeMin)) freeMin = 2;
-const skyFree = () => !isGP() && !evMode().trial && !evMode().free, skyWas = (key, l, d) => { const v = load('skidloop.' + key, d); return v === 'moving' && key === 'tod' || Object.hasOwn(l, v) ? v : d; };
-function frSky(on) { if (!boss()) return; const own = !on || skyFree(); useRules({ road: 'asphalt', haz: [], laps, cpus, wx: own ? skyWas('wx', WEATHER, 'clear') : 'clear', tod: own ? skyWas('tod', TIMES, 'day') : 'day' }); }
-const raceLaps = () => evMode().free ? 100 + freeMin : isGP() && FRONT.cpus !== null ? GP_LAPS : laps, raceCpus = () => FRONT.cpus === null ? Math.min(cpus, cpuRoom()) : FRONT.cpus;      // FRONT.cpus is set while an event is on, so a cup keeps its field
+const todFree = () => skyFree() || !!evMode().trial, skyFree = () => !isGP() && !evMode().trial && !evMode().free, skyWas = (key, l, d) => { const v = load('skidloop.' + key, d); return v === 'moving' && key === 'tod' || Object.hasOwn(l, v) ? v : d; };
+function frSky(on) { if (!boss()) return; const own = !on || skyFree(); useRules({ road: 'asphalt', haz: [], laps, cpus, wx: own ? skyWas('wx', WEATHER, 'clear') : 'clear', tod: !on || todFree() ? skyWas('tod', TIMES, 'day') : 'day' }); }
+const raceLaps = () => evMode().bat ? batCode() : evMode().free ? 100 + freeMin : isGP() && FRONT.cpus !== null ? GP_LAPS : laps, raceCpus = () => FRONT.cpus === null ? Math.min(cpus, cpuRoom()) : FRONT.cpus;      // FRONT.cpus is set while an event is on, so a cup keeps its field
 const allReady = () => FRONT.ready.slice(0, seats).every(Boolean), frRoom = () => [...net.ghosts.values()].filter(g => g.name);
 
 /* ---- moving between screens ---- */
@@ -41,7 +42,7 @@ function frShow(at) {
 /* out of an event and back to the menus */
 function frLeave(at) { FRONT.cpus = null; FRONT.in = 0; FRONT.ready.fill(false); if (!$('tune').hidden) toggleTune(); roam(); frSky(false); setMode('title'); resetKart(); snapCam(); snap(); frShow(at); }
 function frPress() { wakeAudio(); startMusic(); sfx('pick'); frShow(net.busy || net.room && !boss() ? 'wait' : 'main'); }
-function frPickMode(i) { FRONT.mode = i; frShow('players'); }
+function frPickMode(i) { FRONT.mode = i; frShow(MODES[i].bat ? 'battles' : 'players'); }
 function frPickCup(c) { FRONT.cup = c; FRONT.track = FRONT.race = 0; if (isGP()) frRiders(); else frShow('tracks'); }
 function frPickTrack(t) { FRONT.track = t; frRiders(); }
 function frRiders() { FRONT.ready.fill(false); frShow('riders'); }
@@ -49,12 +50,12 @@ function frBack() {
   const at = FRONT.at; if (at === 'press') return; sfx('nav');
   if (at === 'riders') { if (FRONT.ready[0]) { frReady(0, false); return; } if (net.room && !boss()) return; frShow(isGP() ? 'cups' : 'tracks'); }
   else if (at === 'options') frRiders(); else if (at === 'wait') return; else if (net.room && !boss()) frShow('wait');
-  else frShow({ main: 'press', players: 'main', cups: 'players', tracks: 'cups', join: 'main', settings: 'main' }[at] || 'main');
+  else frShow({ main: 'press', players: evMode().bat ? 'battles' : 'main', battles: 'main', cups: 'players', tracks: 'cups', join: 'main', settings: 'main' }[at] || 'main');
 }
 /* ---- starting and carrying on ---- */
 function frStart() {
   wakeAudio(); FRONT.ev++; FRONT.race = 0; FRONT.pts = []; FRONT.in = 1; frSky(true); const m = evMode();
-  if (m.kind === 'open') { FRONT.cpus = null; frOpen(); return; } FRONT.cpus = Math.min(isGP() ? CREW.length : cpus, clamp(GRID - 1 - mateCast().length - friends().length, 0, CREW.length), cpuRoom()); startRace();
+  if (m.kind === 'open') { FRONT.cpus = null; frOpen(); return; } FRONT.cpus = Math.min(isGP() ? CREW.length : m.bat && !friends().length && seats < 2 ? Math.max(1, cpus) : cpus, clamp(GRID - 1 - mateCast().length - friends().length, 0, CREW.length), cpuRoom()); startRace();
 }
 function frOpen() { FRONT.in = 1; if (evMode().trial) { startTrial(); return; } roam(); if (evMode().draft) note(evMode().name + ': rules under construction', SPRAY.acid); }
 function frNext() {                                         // the big button on the results: the next race of the cup, or the same race again
@@ -68,7 +69,7 @@ function frScore() { if (!RACE.on || !isGP() || !FRONT.in) return; const p = {};
 function cupTable() { const all = new Map(); FRONT.pts.forEach((p, r) => { for (const q in p) { const e = all.get(q) || { ...p[q], total: 0, got: [0, 0, 0, 0] }; e.got[r] = p[q].n; e.total += p[q].n; e.at = p[q].at; all.set(q, e); } }); return [...all.values()].sort((a, b) => b.total - a.total || a.at - b.at); }
 /* ---- the room: what the host says, and following it ---- */
 const frStage = () => mode !== 'title' ? 4 : { cups: 1, tracks: 1, riders: 2, options: 3 }[FRONT.at] || 0;
-const frontNews = () => ({ f: boss() ? [1, frStage(), FRONT.mode, FRONT.cup, FRONT.track, FRONT.ev, FRONT.race] : [0, mode !== 'title' || FRONT.in ? 1 : 0, allReady() ? 1 : 0] });
+const frontNews = () => ({ f: boss() ? [1, frStage(), FRONT.mode, FRONT.cup, FRONT.track, FRONT.ev, evMode().bat ? FRONT.bat : FRONT.race] : [0, mode !== 'title' || FRONT.in ? 1 : 0, allReady() ? 1 : 0] });
 function hearFront(g, f) {
   const ok = Array.isArray(f) && f.every(n => Number.isInteger(n) && n >= 0); if (!ok) { g.front = null; return; }
   g.front = f[0] === 1 && f.length === 7 && f[1] < 5 && MODES[f[2]] && CUPS[f[3]] && f[4] < 4 && f[6] < 4 && f[5] < 1e6 ? { host: true, stage: f[1], mode: f[2], cup: f[3], track: f[4], ev: f[5], race: f[6] } : f[0] === 0 && f.length === 3 ? { in: f[1] === 1, ready: f[2] === 1 } : null;
@@ -76,7 +77,7 @@ function hearFront(g, f) {
 const atTable = () => friends1().filter(g => g.front && !g.front.host && g.front.in), friends1 = () => net.room ? [...net.ghosts.values()] : [];
 function frFollow() {
   if (!net.room && !net.busy && FRONT.at === 'wait' && mode === 'title') frShow(net.why ? 'join' : 'main'); if (!net.room || boss()) return; const h = net.ghosts.get(hostId())?.front; if (!h?.host) { if (mode === 'title' && !['press', 'settings', 'wait'].includes(FRONT.at)) frShow('wait'); return; }
-  FRONT.mode = h.mode; FRONT.cup = h.cup; FRONT.track = h.track; FRONT.race = h.race; const other = h.ev !== FRONT.ev; if (other) { FRONT.ev = h.ev; FRONT.pts = []; }
+  FRONT.mode = h.mode; FRONT.cup = h.cup; FRONT.track = h.track; if (MODES[h.mode].bat) { FRONT.bat = Math.min(h.race, BATTLES.length - 1); FRONT.race = 0; } else FRONT.race = h.race; const other = h.ev !== FRONT.ev; if (other) { FRONT.ev = h.ev; FRONT.pts = []; }
   if (mode !== 'title') { FRONT.cpus = h.stage === 4 ? 0 : null; if (h.stage < 4) { frLeave('wait'); note('The host went back to the menus', '#fff8e8'); } else if (other && MODES[h.mode].kind === 'open') frOpen(); return; }
   if (['press', 'settings'].includes(FRONT.at)) return; const go = at => { if (FRONT.at !== at) frShow(at); }, open = MODES[h.mode].kind === 'open'; FRONT.late = 0;
   if (h.stage < 2) { FRONT.in = 0; FRONT.ready.fill(false); go('wait'); }
@@ -129,21 +130,26 @@ function frPeople() {                                       // the strip of frie
 /* ---- drawing the screens ---- */
 const card1 = (t, i, c) => `<button class="track" data-t="${i}" ${i === 0 ? 'data-first' : ''}><span class="pic${t.pic ? '' : ' soon'}" ${t.pic ? `style="background-image:url(${asset(t.pic)})"` : ''}>${t.pic ? '' : '<em>Under construction</em>'}</span><b>${t.name}</b><small>Race ${i + 1}</small></button>`;
 function frDraw() {
-  const m = evMode(), at = FRONT.at; document.querySelectorAll('[data-crumb]').forEach(e => { e.textContent = [m.name, ...(['tracks', 'riders', 'options'].includes(at) ? [evCup().name] : []), ...(['riders', 'options'].includes(at) && !isGP() ? [evTrack().name] : [])].join('  /  '); }); $('title').style.setProperty('--col', m.col);
+  const m0 = evMode(), at = FRONT.at, m = m0.bat && at !== 'battles' ? { ...m0, name: BATTLES[FRONT.bat].name, col: BATTLES[FRONT.bat].col } : m0; if (at === 'battles') drawBattles(); document.querySelectorAll('[data-crumb]').forEach(e => { e.textContent = [m.name, ...(['tracks', 'riders', 'options'].includes(at) ? [evCup().name] : []), ...(['riders', 'options'].includes(at) && !isGP() ? [evTrack().name] : [])].join('  /  '); }); $('title').style.setProperty('--col', m.col);
   if (at === 'players') { drawSeats(); } if (at === 'cups') $('cupgrid').innerHTML = CUPS.map((c, i) => `<button class="cup" data-c="${i}" ${i === FRONT.cup ? 'data-first' : ''} style="--c:${c.col}"><i>${i + 1}</i><b>${c.name}</b><small>4 tracks${i ? ', under construction' : ''}</small></button>`).join('');
   if (at === 'tracks') $('trackgrid').innerHTML = evCup().tracks.map(card1).join('');
   if (at === 'riders') { FRONT.key = ''; frDrawRiders(); }
-  if (at === 'options') { const race = m.kind === 'race'; $('optlaps').hidden = !race || isGP() || !!m.free; $('optlimit').hidden = $('opthigh').hidden = !m.free; if (m.free) drawLimit(); $('optcpus').hidden = !race || isGP(); $('optlevel').hidden = !race || isGP() || !!m.free; $('optsky').hidden = !skyFree(); $('opttrial').hidden = !m.trial; $('nameline').hidden = !m.trial && !m.free; if (m.trial) { drawGhosts(); ghostSay(''); drawBoard($('optboard')); } $('boardname').value = net.name; drawNames(); $('optlevels').innerHTML = LEVELS.map(([n, on]) => `<button aria-pressed="${on}" ${on ? '' : 'disabled'}>${n}${on ? '' : ' <small>soon</small>'}</button>`).join(''); $('optnote').textContent = isGP() ? `${evCup().name}: four races of ${GP_LAPS} laps against a full grid of ${GRID}. Difficulty comes later, with the cc classes.` : m.draft ? `${m.name} has no rules yet. For now it opens the track for everyone to ride freely.` : m.id === 'roam' ? 'The track is open until you go back to the menu. Friends can drop in at any time.' : m.trial ? 'Ride as many laps as you like. Every lap starts with half a tank and a boost, and everyone else is only a ghost.' : m.free ? 'Every trick you land scores. Chain them in one jump for more, and never repeat yourself.' : ''; drawRaceMenu(); drawField(); drawPick(); drawRules(); }
+  if (at === 'options') { const race = m.kind === 'race'; $('optlaps').hidden = !race || isGP() || !!m.free || !!m.bat; $('optlimit').hidden = $('opthigh').hidden = !m.free; $('optbat').hidden = !m.bat; if (m.bat) drawBatOpts(); if (m.free) drawLimit(); $('optcpus').hidden = !race || isGP(); $('optlevel').hidden = !race || isGP() || !!m.free; $('optsky').hidden = !todFree(); $('optwx').hidden = !skyFree(); $('opttrial').hidden = !m.trial; $('nameline').hidden = !m.trial && !m.free; if (m.trial) { drawGhosts(); ghostSay(''); drawBoard($('optboard')); } $('boardname').value = net.name; drawNames(); $('optlevels').innerHTML = LEVELS.map(([n, on]) => `<button aria-pressed="${on}" ${on ? '' : 'disabled'}>${n}${on ? '' : ' <small>soon</small>'}</button>`).join(''); $('optnote').textContent = isGP() ? `${evCup().name}: four races of ${GP_LAPS} laps against a full grid of ${GRID}. Difficulty comes later, with the cc classes.` : m.draft ? `${m.name} has no rules yet. For now it opens the track for everyone to ride freely.` : m.id === 'roam' ? 'The track is open until you go back to the menu. Friends can drop in at any time.' : m.trial ? 'Ride as many laps as you like. Every lap starts with half a tank and a boost, and everyone else is only a ghost.' : m.free ? 'Every trick you land scores. Chain them in one jump for more, and never repeat yourself.' : ''; drawRaceMenu(); drawField(); drawPick(); drawRules(); }
   FRONT.list = ''; aboutN = -1;
 }
 const onTap = (id, sel, f) => { $(id).onclick = e => { const b = e.target.closest(sel); if (b) { wakeAudio(); sfx('pick'); f(b); } }; };
 $('modes').innerHTML = MODES.map((m, i) => `<button data-m="${i}" ${i ? '' : 'data-first'} style="--col:${m.col}">${m.name}</button>`).join('');
-onTap('modes', 'button', b => frPickMode(+b.dataset.m)); onTap('cupgrid', 'button', b => frPickCup(+b.dataset.c)); onTap('trackgrid', 'button', b => frPickTrack(+b.dataset.t)); $('modes').addEventListener('pointerover', e => { const b = e.target.closest('button'); if (b && e.pointerType === 'mouse') FRONT.hot = b; });
+onTap('modes', 'button', b => frPickMode(+b.dataset.m)); onTap('batgrid', 'button', b => { FRONT.bat = +b.dataset.b; frShow('players'); }); onTap('cupgrid', 'button', b => frPickCup(+b.dataset.c)); onTap('trackgrid', 'button', b => frPickTrack(+b.dataset.t)); $('modes').addEventListener('pointerover', e => { const b = e.target.closest('button'); if (b && e.pointerType === 'mouse') FRONT.hot = b; });
 /* one highlight, whoever is pointing: the mouse moves it only when the mouse itself moves */
-$('title').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !(e.movementX || e.movementY)) return; document.body.classList.remove('padded'); const b = e.target.closest('#modes button, .cup, .track'); if (b && b !== navAt) { document.querySelectorAll('.nav').forEach(q => q.classList.remove('nav')); navAt = b; b.classList.add('nav'); } });
+$('title').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !(e.movementX || e.movementY)) return; document.body.classList.remove('padded'); const b = e.target.closest('#modes button, .cup, .track, .bat'); if (b && b !== navAt) { document.querySelectorAll('.nav').forEach(q => q.classList.remove('nav')); navAt = b; b.classList.add('nav'); } });
 document.querySelectorAll('[data-ghosts]').forEach(b => { b.onclick = e => { const q = e.target.closest('button'); if (q) { sfx('pick'); pickGhost(q.dataset.id); } }; }); document.querySelectorAll('[data-ghostdrop]').forEach(b => { b.onclick = () => dropGhost(TRIAL.pick); }); document.querySelectorAll('[data-ghostshare]').forEach(b => { b.onclick = shareGhost; });
 document.querySelectorAll('[data-ghostload]').forEach(b => { b.onclick = loadGhost; }); $('ghostfile').onchange = e => { const f = e.target.files[0]; if (f) readGhost(f); e.target.value = ''; }; drawGhosts();
 function drawLimit() { $('optlimits').innerHTML = FREE.map(n => `<button data-n="${n}" aria-pressed="${n === freeMin}">${n} min</button>`).join(''); $('highhead').textContent = `All-time high scores, ${freeMin} min`; drawBoard($('optscores'), 10, trackId() + '-' + freeMin); }
+function drawBatOpts() {
+  const b = BATTLES[FRONT.bat], on = (l, now, f) => l.map(n => `<button data-n="${n}" aria-pressed="${n === now}">${f(n)}</button>`).join(''); $('batsay').textContent = b.id === 'tag' ? 'Each round lasts 30 to 60 seconds, and only the last ten are shown. Over 9 riders, three start as It. Over 4, two do. Otherwise one.' : b.id === 'infect' ? 'One rider picked at random starts infected.' : 'Drive through the boxes for bombs, three at most. The kick button throws. Push the stick up to throw further, or pull it back to drop one behind you.';
+  $('bathead').textContent = b.id === 'infect' ? 'Time' : b.id === 'bomb' ? 'Lives' : 'Rounds'; const e = $('batopts'); e.hidden = b.id === 'tag'; e.className = b.id === 'infect' ? 'roads four' : 'roads two'; e.innerHTML = b.id === 'infect' ? on(BAT_MINS, batMin, n => n + ' min') : b.id === 'bomb' ? on([3, 0], batLives, n => n ? 'Three' : 'Endless') : '';
+}
+$('batopts').onclick = e => { const b = e.target.closest('button'); if (!b) return; const n = +b.dataset.n; if (BATTLES[FRONT.bat].id === 'infect') { batMin = n; save('skidloop.batmin', n); } else { batLives = n; save('skidloop.batlives', n); } drawBatOpts(); }; $('spec').onclick = () => specTurn('me', 1);
 $('optlimits').onclick = e => { const b = e.target.closest('button'); if (b) { freeMin = +b.dataset.n; save('skidloop.free', freeMin); drawLimit(); } };
 $('endgo').onclick = () => { if (net.room && !boss()) netLeave(); frLeave('main'); }; $('endstay').onclick = stayOn;
 /* the pause menu only offers what this mode lets you change */

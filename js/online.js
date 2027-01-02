@@ -102,7 +102,7 @@ function netPeers({ joined, left, updated }) {
     const name = cleanName(q.n) || 'Driver'; if (q.n && !g.name) note(name + ' joined', g.color); if (q.n) g.label(name);
     const o = typeof q.o === 'string' && /^([mf])(#[0-9a-f]{6})(#[0-9a-f]{6})(?:(#[0-9a-f]{6})(#[0-9a-f]{6}))?$/i.exec(q.o), v = Object.hasOwn(VEHICLES, q.v) ? q.v : g.vehicle;
     if (v && (g.vehicle !== v || (o && o[0] !== g.worn))) { if (o) { g.worn = o[0]; g.paint = o[4] ? { main: o[4], accent: o[5] } : null; } g.build(v, o ? cleanLook({ body: o[1], main: o[2], accent: o[3] }) : undefined); }
-    if (q.s) g.take(q.s); else g.buf = []; hearFront(g, q.f); hearTime(q.y); hearGhost(g, q.q); hearRules(g, q.w, q.g); heardRace(g, q); hearBoot(g, q.h); hearBump(g, q.j);
+    if (q.s) g.take(q.s); else g.buf = []; hearFront(g, q.f); hearTime(q.y); hearGhost(g, q.q); hearRules(g, q.w, q.g); heardRace(g, q); hearBoot(g, q.h); hearBump(g, q.j); hearClaim(g, q.c);
   }
   drawNet();
 }

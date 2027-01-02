@@ -73,7 +73,7 @@ const setSong = id => { if (songOf(id) && JUKE.only !== id) songOnly(id); };
 /* ---- what is on: a record in the corner for a few seconds ---- */
 let recordT = 0;
 function showRecord(t) { const e = $('record'); if (!e || mode === 'title') return; e.style.setProperty('--c', t.dot); e.querySelector('b').textContent = t.name; e.querySelector('small').textContent = t.kind; e.hidden = false; e.classList.remove('bye'); clearTimeout(recordT); recordT = setTimeout(() => { e.classList.add('bye'); recordT = setTimeout(() => { e.hidden = true; }, 500); }, 6500); }
-function mixMusic() { if (MUSIC.state !== 'on') return; const n = ac.currentTime, low = mode === 'pause' && !MUSIC.peek; MUSIC.gain.gain.setTargetAtTime(curve(MUSIC.vol) * MUSIC_TOP * (low ? .75 : 1), n, .12); MUSIC.f.frequency.setTargetAtTime(low ? 520 : 20000, n, low ? .08 : .15); }
+function mixMusic() { if (MUSIC.state !== 'on') return; const n = ac.currentTime, low = mode === 'pause' && !MUSIC.peek; MUSIC.gain.gain.setTargetAtTime(curve(MUSIC.vol) * MUSIC_TOP * (low ? .75 : mode === 'count' ? .62 : 1), n, mode === 'race' ? .5 : .12); MUSIC.f.frequency.setTargetAtTime(low ? 520 : 20000, n, low ? .08 : .15); }
 function setMusic(v) { if (v) MUSIC.last = v; MUSIC.vol = v; save('skidloop.vol.music', v); if (MUSIC.state === 'again') MUSIC.state = ''; startMusic(); mixMusic(); drawMusic(); }
 const toggleMusic = () => setMusic(MUSIC.vol ? 0 : MUSIC.last || 80);
 function drawMusic() {

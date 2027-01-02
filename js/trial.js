@@ -14,7 +14,7 @@
    ================================================================ */
 const TRIAL = { on: false, me: null, rec: null, pick: load('skidloop.ghostpick', 'mine'), ending: false, g: null, key: '', twin: null, prev: null, cur: null, gates: null }, trackId = () => evTrack().id || 'test';
 const SPLITS = [.25, .5, .75].map(q => { const bad = s => FEATURES.some(f => s > f.s - 12 && s < f.s + f.len + (f.glide ? 40 : 12)) || HALFPIPES.some(p => s > p.s - 6 && s < p.s + p.len + 6); let s = Math.round(q * N); for (let d = 0; d < 200; d++) { if (!bad(s + d)) return s + d; if (!bad(s - d)) return s - d; } return s; });
-const freshTrial = prog => ({ was: prog, n: 0, from: 0, cps: [], tape: [], laps: [], best: null, last: null, void: false, say: null });
+const freshTrial = prog => ({ was: prog, n: 0, from: 0, cps: [], tape: [], gas: [], ev: [], laps: [], best: null, last: null, void: false, say: null });
 const recKey = () => 'skidloop.trial2.' + trackId();
 const okRec = r => !!r && Number.isFinite(r.t) && r.t > 900 && r.t < 36000 && Object.hasOwn(VEHICLES, r.v) && fine(r.cps, 3) && Array.isArray(r.tape) && r.tape.length > 4 && r.tape.length < 4000 && r.tape.every(q => Array.isArray(q) && q.length === 4 + NUMS.length && typeof q[3] === 'string' && q.every((n, i) => i === 3 || Number.isFinite(n)));
 function loadRec() { const r = load(recKey(), null); TRIAL.rec = okRec(r) ? r : null; }
@@ -24,7 +24,9 @@ const nameTag = s => { let h = 7; for (const c of s.toLowerCase()) h = (h * 31 +
 const GHOSTS = [].concat(load('skidloop.ghosts', [])).filter(okRec).slice(0, 8), rival = () => TRIAL.pick === 'off' ? null : TRIAL.pick === 'mine' ? TRIAL.rec : GHOSTS.find(g => g.id === TRIAL.pick) || TRIAL.rec, toBeat = () => rival() || TRIAL.rec;
 const ghostName = g => g === TRIAL.rec ? 'Best lap' : g.n || 'Friend';
 function pickGhost(id) { TRIAL.pick = id; save('skidloop.ghostpick', id); drawGhosts(); }
-function keepGhost(g) { if (!okRec(g)) return false; const c = { t: g.t, v: g.v, look: cleanLook(g.look || LOOK0), paint: cleanPaint(g.paint, g.v), cps: g.cps, tape: g.tape, n: cleanName(g.n) || 'Friend', id: /^[a-z0-9]{6}$/.test(g.id) ? g.id : 'x' + Math.random().toString(36).slice(2, 7).padEnd(5, '0') }, i = GHOSTS.findIndex(q => q.id === c.id); if (i >= 0) { if (GHOSTS[i].t <= c.t + .005) return true; GHOSTS[i] = c; } else { GHOSTS.unshift(c); if (GHOSTS.length > 8) { const k1 = GHOSTS.findLastIndex(q => q.id !== TRIAL.pick); GHOSTS.splice(k1, 1); } } save('skidloop.ghosts', GHOSTS); drawGhosts(); return true; }
+/* the tank and the sounds are extras: laps from before they were kept do without */
+const extras = g => ({ ...(Array.isArray(g.gas) && g.gas.length === g.tape.length && g.gas.every(n => Number.isFinite(n) && n >= 0 && n <= 100) ? { gas: g.gas } : {}), ...(Array.isArray(g.ev) && g.ev.length <= 500 && g.ev.every(e => Array.isArray(e) && e.length === 3 && e.every(Number.isFinite) && KEPT[e[1]]) ? { ev: g.ev } : {}) });
+function keepGhost(g) { if (!okRec(g)) return false; const c = { t: g.t, v: g.v, look: cleanLook(g.look || LOOK0), paint: cleanPaint(g.paint, g.v), cps: g.cps, tape: g.tape, ...extras(g), n: cleanName(g.n) || 'Friend', id: /^[a-z0-9]{6}$/.test(g.id) ? g.id : 'x' + Math.random().toString(36).slice(2, 7).padEnd(5, '0') }, i = GHOSTS.findIndex(q => q.id === c.id); if (i >= 0) { if (GHOSTS[i].t <= c.t + .005) return true; GHOSTS[i] = c; } else { GHOSTS.unshift(c); if (GHOSTS.length > 8) { const k1 = GHOSTS.findLastIndex(q => q.id !== TRIAL.pick); GHOSTS.splice(k1, 1); } } save('skidloop.ghosts', GHOSTS); drawGhosts(); return true; }
 function dropGhost(id) { const i = GHOSTS.findIndex(g => g.id === id); if (i >= 0) GHOSTS.splice(i, 1); save('skidloop.ghosts', GHOSTS); if (TRIAL.pick === id) TRIAL.pick = 'mine'; drawGhosts(); }
 const myGhost = () => TRIAL.rec && { ...TRIAL.rec, n: net.name, id: deviceId };
 /* as a file */
@@ -48,8 +50,8 @@ const ghostSay = t => document.querySelectorAll('[data-ghostsay]').forEach(e => 
 const PIECE = 450; let parcel = null, parts = new Map();
 const squash = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
 async function unsquash(b) { const rd = new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), out = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > 1e6) { rd.cancel(); throw new Error('too big'); } out.push(value); } return new Blob(out).text(); }
-async function wrapGhost(g) { const c = g.tape[0].map((_, i) => i === 3 ? g.tape.map(q => q[3]) : (l => l.map((n, j) => j ? n - l[j - 1] : n))(g.tape.map(q => Math.round(q[i] * (i === 0 ? 10 : 100))))), b = await squash(new TextEncoder().encode(JSON.stringify({ ...g, tape: c }))); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }
-async function openGhost(s) { const g = JSON.parse(await unsquash(Uint8Array.from(atob(s), c => c.charCodeAt(0)))), c = g.tape; if (!Array.isArray(c) || c.length !== 4 + NUMS.length || c.some(l => !Array.isArray(l) || l.length !== c[0].length)) return null; const cols = c.map((l, i) => { if (i === 3) return l; let a = 0; return l.map(n => (a += n) / (i === 0 ? 10 : 100)); }); g.tape = cols[0].map((_, j) => cols.map(l => l[j])); return g; }
+async function wrapGhost(g) { const c = g.tape[0].map((_, i) => i === 3 ? g.tape.map(q => q[3]) : (l => l.map((n, j) => j ? n - l[j - 1] : n))(g.tape.map(q => Math.round(q[i] * (i === 0 ? 10 : 100))))), b = await squash(new TextEncoder().encode(JSON.stringify({ ...g, tape: c, ...(g.gas ? { gas: g.gas.map((n, j) => j ? n - g.gas[j - 1] : n) } : {}) }))); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }
+async function openGhost(s) { const g = JSON.parse(await unsquash(Uint8Array.from(atob(s), c => c.charCodeAt(0)))), c = g.tape; if (!Array.isArray(c) || c.length !== 4 + NUMS.length || c.some(l => !Array.isArray(l) || l.length !== c[0].length)) return null; const cols = c.map((l, i) => { if (i === 3) return l; let a = 0; return l.map(n => (a += n) / (i === 0 ? 10 : 100)); }); g.tape = cols[0].map((_, j) => cols.map(l => l[j])); if (Array.isArray(g.gas)) { let a = 0; g.gas = g.gas.map(n => a += n); } return g; }
 function ghostNews(now) {
   const want = net.room && evMode().trial && TRIAL.rec && typeof CompressionStream === 'function' ? TRIAL.rec : null; if (!want) { parcel = null; return { q: null }; }
   const crowd = [...net.ghosts.keys()].join(); if (!parcel || parcel.rec !== want) { const p = parcel = { rec: want, s: '', i: 0, at: 0, crowd: '', left: 0 }; wrapGhost(myGhost()).then(s => { p.s = s; p.n = Math.ceil(s.length / PIECE); p.id = deviceId + Math.round(want.t * 10).toString(36); }).catch(() => {}); }
@@ -75,18 +77,19 @@ function endTrial() { if (!TRIAL.on) return; dropWatch(); TRIAL.on = false; stoc
 /* ---- keeping time, once a step, for whoever is k ---- */
 function trialStep() { RACE.t++; stepLap(TRIAL.me, myProg, null); TRIAL.prev = TRIAL.cur; TRIAL.cur = poseState(); for (const r of racers) if (r.mate && r.trial) r.drive(() => stepLap(r.trial, r.prog, r)); }
 const tapeRow = t => { const q = myState(0); return [Math.round(t * 10) / 10, q.k & ~4, q.d, q.r, ...q.n.map(v => Math.round(v * 100) / 100)]; };
+const roll = T => { T.tape.push(tapeRow(RACE.t - T.from)); T.gas.push(Math.round(k.nos)); };      // gas: what was in the tank, row by row
 function stepLap(T, prog, r) {
-  const d = Math.max(.001, prog - T.was); if (Math.abs(prog - T.was) > 40) T.void = true; T.was = prog; if (T.say && --T.say.n <= 0) T.say = null; if (RACE.t % 4 === 0) T.tape.push(tapeRow(RACE.t - T.from));
+  const d = Math.max(.001, prog - T.was); if (Math.abs(prog - T.was) > 40) T.void = true; T.was = prog; if (T.say && --T.say.n <= 0) T.say = null; if (RACE.t % 4 === 0) roll(T);
   for (;;) {
     const i = T.cps.length, goal = T.n * N + (i < 3 ? SPLITS[i] : N); if (prog < goal) return; const when = RACE.t - clamp((prog - goal) / d, 0, 1), t = when - T.from, ref = r ? r.rec : toBeat(), own = r ? r.rec : TRIAL.rec, tag = ref && !r && ref !== TRIAL.rec ? ' vs ' + ghostName(ref) : '';
     if (i < 3) { T.cps.push(t); T.say = { name: 'Split ' + (i + 1) + tag, t, by: ref ? t - ref.cps[i] : null, n: 170 }; sfx('beep', ref && t > ref.cps[i] ? 392 : 660); continue; }
-    T.tape.push(tapeRow(RACE.t - T.from)); if (!T.void) T.laps.push(t); T.last = t; T.say = { name: T.void ? 'Lap not counted' : 'Lap ' + T.laps.length + tag, t, by: ref ? t - ref.t : null, n: 210 };
+    roll(T); if (!T.void) T.laps.push(t); T.last = t; T.say = { name: T.void ? 'Lap not counted' : 'Lap ' + T.laps.length + tag, t, by: ref ? t - ref.t : null, n: 210 };
     if (!T.void) {
       const v = vid, rank = boardAdd({ id: r ? mateId(r) : deviceId, n: r ? r.c.who : net.name, v, t }); if (!T.best || t < T.best.t) T.best = { t, cps: T.cps };
-      if (!own || t < own.t) { const rec = { t, v, look: r ? { body: r.c.body, main: r.c.suit[0], accent: r.c.suit[1] } : { ...outfit }, paint: r ? { main: r.c.paint[0], accent: r.c.paint[1] } : { ...paints[vid] }, cps: T.cps, tape: T.tape, when: Date.now() }; if (r) { r.rec = rec; save(mateKey(r), rec); } else { TRIAL.rec = rec; save(recKey(), rec); drawGhosts(); } note(rank && rank < 11 ? `Best lap! No. ${rank}` : 'Best lap!', '#ffd23f'); sfx('tier', 3); } else sfx('tier', 1);
+      if (!own || t < own.t) { const rec = { t, v, look: r ? { body: r.c.body, main: r.c.suit[0], accent: r.c.suit[1] } : { ...outfit }, paint: r ? { main: r.c.paint[0], accent: r.c.paint[1] } : { ...paints[vid] }, cps: T.cps, tape: T.tape, gas: T.gas, ev: T.ev.slice(), when: Date.now() }; if (r) { r.rec = rec; save(mateKey(r), rec); } else { TRIAL.rec = rec; save(recKey(), rec); drawGhosts(); } note(rank && rank < 11 ? `Best lap! No. ${rank}` : 'Best lap!', '#ffd23f'); sfx('tier', 3); } else sfx('tier', 1);
     }
     k.nos = 50; k.goT = 0; boost('pad', 70);                // every lap starts even
-    T.from = when; T.n++; T.cps = []; T.void = false; T.tape = [tapeRow(RACE.t - when)];
+    T.from = when; T.n++; T.cps = []; T.void = false; T.tape = [tapeRow(RACE.t - when)]; T.gas = [50]; T.ev = [[0, KEPT.indexOf('boost'), 70]];
   }
 }
 const signed = d => (d < 0 ? '−' : '+') + (Math.abs(d) / 60).toFixed(2), deltaCol = d => d === null ? BONE : d <= 0 ? SPRAY.acid : '#ff5a4a';
@@ -159,7 +162,7 @@ let statsOn = false, statsAt = 0;
 function toggleStats(on = !statsOn) { on = on && (mode === 'race' || mode === 'count'); if (on === statsOn) return; statsOn = on; statsAt = 0; $('stats').hidden = !on; if (on) { sfx('pick'); drawStats(true); } }
 function drawStats(now1) {
   if (!statsOn) return; if (mode !== 'race' && mode !== 'count') { toggleStats(false); return; } if (!now1 && ++statsAt % 30) return; const who1 = [[seats > 1 && boss() ? 'P1' : net.code ? net.name : 'You', me.stat, TRIAL.me || (RACE.on ? { laps: mine.splits } : null), outfit.main], ...mates().map(r => [r.c.name, r.k.stat, r.trial || (r.run && RACE.on ? { laps: r.run.splits } : null), r.c.suit[0]])];
-  const free = RACE.on && RACE.free; $('stats').classList.toggle('ranks', !!free); if (free) { drawRanks(); return; }
+  const free = RACE.on && RACE.free; $('stats').classList.toggle('ranks', !!free || BT.on); if (BT.on) { drawBatRanks(); return; } if (free) { drawRanks(); return; }
   $('statshead').textContent = evMode().name; $('statssub').textContent = TRIAL.on ? 'This time trial' : RACE.on ? 'This race' : 'This session'; const T = $('statstable'); T.replaceChildren(); const row = (name, f, cls) => { const r = T.insertRow(); if (cls) r.className = cls; r.insertCell().textContent = name; for (const q of who1) { const v = f(q); r.insertCell().textContent = v ?? '–'; } };
   if (who1.length > 1) row('', q => q[0], 'names'); if (who1.some(q => q[2])) { const best1 = q => q[2]?.laps.length ? fmt(Math.min(...q[2].laps)) : null; row('Laps done', q => q[2]?.laps.length); row('Best lap', best1); if (TRIAL.on) { row('Last lap', q => q[2]?.last ? fmt(q[2].last) : null); row('Average lap', q => q[2]?.laps.length ? fmt(q[2].laps.reduce((a, b) => a + b, 0) / q[2].laps.length) : null); } } else if (me.stat?.laps) { row('Laps done', q => q[1]?.laps || null); row('Best lap', q => q[1]?.bestLap ? fmt(q[1].bestLap) : null); }
   for (const [n, f] of STAT_ROWS) row(n, q => q[1] && f(q[1])); $('statsboard').hidden = !TRIAL.on; if (TRIAL.on) { drawBoard($('statsboard'), 10); $('statsboard').prepend(Object.assign(document.createElement('h3'), { className: 'rowname', textContent: 'Best times' })); }

@@ -17,7 +17,7 @@ const KICKS = Object.fromEntries(Object.entries({
   const flip = (q, p) => { if (p[0] === 'f') return [-q[0], q[1], q[2]]; return p === 'hips' ? [-q[0], q[1], q[2]] : [q[0], -q[1], -q[2]]; }, right = { dur: c.dur, keys: c.keys.map(([u, q]) => [u, Object.fromEntries(Object.entries(q).map(([p, n]) => [p === 'fL' ? 'fR' : p, flip(n, p)]))]) };
   for (const d of [c, right]) { let was = {}; d.keys = [[0, {}], ...d.keys.map(([u, q]) => [u, was = { ...was, ...q }]), [1, {}]]; d.parts = Object.keys(was); } return [v, { left: c, right }];
 }));
-const everyone = () => [me, ...racers.map(r => r.k), ...people()], nameOf = q => q.peer ? q.name : racers.find(r => r.k === q)?.c.name || 'You';
+const everyone = () => [me, ...racers.map(r => r.k), ...people()], nameOf = q => q.label || (q.peer ? q.name : racers.find(r => r.k === q)?.c.name || 'You');
 const steady = q => !q.gone && !q.down && !q.out && !q.glide && !q.pipe && !(q.safe2 > 0);
 /* where someone is, seen from whoever is k: metres to the left and ahead */
 function beside(q) { const dx = q.x - k.x, dz = q.z - k.z, s = Math.sin(k.yaw), c = Math.cos(k.yaw); return { left: dx * c - dz * s, ahead: dx * s + dz * c, up: q.y - k.y }; }
@@ -27,7 +27,7 @@ function kickable(slack = 1) {                              // the nearest racer
 const canKick = () => !TRIAL.on && !(k.kickWait > 0) && !k.down && !k.out && !k.spin && !k.trick && !k.glide && !k.pipe && !k.wob && (k.grounded || k.air < 16);
 function kick(want) {
   if (!canKick()) return; const t = kickable(1.5), side = t ? (t.left > 0 ? 'left' : 'right') : want || 'right';
-  startAct('K:' + side, KICK.dur); k.kickWait = KICK.dur + KICK.wait; k.cheer = null; k.landed = false; k.mark = kickable()?.q || null; endWheelie(10); heard(k, (v, pan) => hitShot('swing', .5 * v, .95 + Math.random() * .1, .05, pan)); rumble(60, .1, .3);
+  keepSound('swing'); startAct('K:' + side, KICK.dur); k.kickWait = KICK.dur + KICK.wait; k.cheer = null; k.landed = false; k.mark = kickable()?.q || null; endWheelie(10); heard(k, (v, pan) => hitShot('swing', .5 * v, .95 + Math.random() * .1, .05, pan)); rumble(60, .1, .3);
 }
 function stepKick() {                                       // once a frame for whoever is k
   if (k.kickWait > 0) k.kickWait--; if (k.safe2 > 0) k.safe2--; if (k.down) stepDown();
@@ -46,7 +46,8 @@ function knockOff(q, by) {
   const hx = m.x - nx * .4, hz = m.z - nz * .4, cs = Math.sin(q.dir) * q.speed * .4, cc = Math.cos(q.dir) * q.speed * .4;
   burst(hx, m.y + .3, hz, 0xffffff, 2.6, 9, cs, 0, cc); burst(hx, m.y + .3, hz, 0xffb43a, 1.7, 16, cs, 0, cc); for (let i = 0; i < 16; i++) spark(hx, m.y + .25, hz, nx * 9 + cs, nz * 9 + cc, i % 3 ? 0xffd21f : 0xffffff, 1.05, 1.2); for (let i = 0; i < 5; i++) puff(hx + (Math.random() - .5) * .6, m.y + .2, hz + (Math.random() - .5) * .6, 0xe0dacd, 1.1);
   heard(q, (v, pan) => { hitShot('smack' + (Math.random() * 3 | 0), 1.25 * v, .94 + Math.random() * .12, 0, pan); shotLoud('knock', .4 * v, .6); const w = voiceOf(q); grunt(w.body, 1.35 * v, w.pitch, .045, pan); });
-  const was = quiet; quiet = false; mine1(q, () => { rumble(480, 1, 1); note('Kicked off by ' + nameOf(by), '#ffb59a'); if (q === me) jolt(1, -nx, -nz); }); mine1(by, () => { rumble(260, 1, .7); note('Kicked off ' + nameOf(q), '#d6ff2b'); if (by === me) jolt(.7, nx, nz); }); quiet = was;
+  if (BT.on && !by.boom && boss()) { const i = slotOf(by), j = slotOf(q); if (isIt(i) && !isIt(j)) touch(i, j); }
+  const was = quiet; quiet = false; mine1(q, () => { rumble(480, 1, 1); note((by.boom ? 'Blown up by ' : 'Kicked off by ') + nameOf(by), '#ffb59a'); if (q === me) jolt(1, -nx, -nz); }); mine1(by, () => { rumble(260, 1, .7); note('Kicked off ' + nameOf(q), '#d6ff2b'); if (by === me) jolt(.7, nx, nz); }); quiet = was;
 }
 /* ---- weight: a beat of stillness, then slow motion that runs back up to speed, and a knock to the camera ---- */
 const HIT = { t: 9, hold: 0, len: 0, amp: 0, x: 0, z: 0 };

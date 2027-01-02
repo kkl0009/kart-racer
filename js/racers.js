@@ -115,20 +115,21 @@ class Racer {
     return inp;
   }
   grudge() {                                                // sometimes one of them lashes out at whoever is alongside
-    if (RACE.t < 420 || this.run?.fin != null || !canKick() || k.drift || k.act || this.plan) return; const t = kickable(.92); if (!t) return;
+    if (RACE.t < 420 || BT.on && BT.kind !== 'bomb' || this.run?.fin != null || !canKick() || k.drift || k.act || this.plan) return; const t = kickable(.92); if (!t) return;
     if (Math.random() < (t.q === me || t.q.peer ? .011 : .035) * (.4 + this.c.nerve)) kick();
   }
   clear(d) { const g = ground(k.x + Math.sin(k.dir) * d, k.z + Math.cos(k.dir) * d); return !g.pit && !g.zone && Math.abs(g.l) < HALF; }
   /* ---- one step ---- */
   step(waiting) {
+    if (BT.on && mode === 'race') { if (this.k.gone) return; waiting ||= batHold(this.k); }
     this.drive(() => {
-      const gap = RACE.free ? 0 : this.prog - pace; P.topSpeed = this.top * this.c.skill * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
+      const gap = RACE.free || RACE.bat && RACE.bat !== 'bomb' ? 0 : this.prog - pace; P.topSpeed = this.top * this.c.skill * (BT.on && BT.kind !== 'bomb' ? (isIt(slotOf(this.k)) ? 1.04 : this.scared ? .95 : .74) : 1) * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
       if (waiting) { stepKart(IDLE); k.speed = 0; k.revving = this.rev && count < 175 - this.rev * 1.2 ? Math.min(99, 175 - count) : 0; }
-      else { k.revving = 0; stepKick(); const inp = k.down ? IDLE : this.think(); if (k.down) { this.holding = 0; this.ask = null; } else this.grudge(); stepKart(inp); stepCheer(); statStep(); }
+      else { k.revving = 0; stepKick(); const inp = k.down ? IDLE : BT.on ? batThink(this) : this.think(); if (k.down) { this.holding = 0; this.ask = null; } else this.grudge(); stepKart(inp); stepCheer(); statStep(); }
       if (k.oiled && k.spin && k.act?.id !== 'M:0') startAct('M:0', MAD.dur);
       if (k.act) { const a = k.act; if (a.id === 'T:left') a.aim = aimAt(nearestRival()); if (++a.t >= a.dur || k.trick || k.out || k.glide || (a.id[0] === 'T' && (k.drift || k.wheelie || k.spin || k.wob))) k.act = null; }
       if (!waiting && !k.out && !k.spin && !k.down) {                  // stuck, or facing the wrong way: start again from clear road
-        const t = at(k.s); this.stuck = Math.abs(k.speed) < 9 || Math.sin(k.dir) * t.tx + Math.cos(k.dir) * t.tz < -.15 || Math.abs(k.l) > HALF + 16 ? this.stuck + 1 : Math.max(0, this.stuck - 2);
+        const t = at(k.s); this.stuck = Math.abs(k.speed) < 9 || !BT.on && Math.sin(k.dir) * t.tx + Math.cos(k.dir) * t.tz < -.15 || Math.abs(k.l) > HALF + 16 ? this.stuck + 1 : Math.max(0, this.stuck - 2);
         if (this.stuck > 150) { this.stuck = 0; this.holding = 0; const n = k.nos; resetKart(k.s, clearSpot(k.s)); k.nos = n; this.lane = k.l; }
       }
       if (k.out) this.fell = true; else if (this.fell) { this.fell = false; this.falls = Math.abs(ahead(k.s - (this.fellAt ?? 1e6))) < 20 ? (this.falls || 1) + 1 : 1; this.fellAt = k.s; if (this.falls > 1) { this.falls = 0; const s = (k.s + 42) % N, n = k.nos; resetKart(s, clearSpot(s)); k.nos = n; this.lane = k.l; this.holding = 0; } }      // twice in the same hole: set down past it

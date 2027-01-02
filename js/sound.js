@@ -33,6 +33,15 @@ async function loadHits() { try { hitBuf = await ac.decodeAudioData(await fetchS
 function hitShot(id, vol = 1, rate = 1, when = 0, pan = 0) { if (quiet || !ac || ac.state !== 'running' || !hitBuf || !(vol > .01)) return; const [at, len] = HITS_AT[id], s = ac.createBufferSource(), g = ac.createGain(), p = ac.createStereoPanner?.(), n = ac.currentTime + when; s.buffer = hitBuf; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); if (p) { p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(fx); } else g.connect(fx); s.start(n, at, len); }
 /* a grunt from someone: never the same recording twice running. pitch belongs to the rider */
 function grunt(body, vol, pitch = 1, when = 0, pan = 0) { const l = body === 'f' ? ['f1', 'f2', 'f3', 'f4', 'f5'] : ['m1', 'm2', 'm3', 'm4'], r = l.filter(q => q !== saidLast[body]), id = r[Math.random() * r.length | 0]; saidLast[body] = id; hitShot(id, vol, pitch * (.97 + Math.random() * .06), when, pan); return id; }
+/* the countdown: three hits and a go, [start, length]. Made of drums, steel and scratches with no notes in them, so they sit on top of any song */
+const COUNT_AT = { 3: [.1, 1], 2: [1.2, 1], 1: [2.3, 1], 0: [3.4, 2.6] }; let countBuf = null;
+async function loadCount() { for (let i = 0; i < 3 && !countBuf; i++) try { countBuf = await ac.decodeAudioData(await fetchSound('sounds/countdown.mp3')); } catch {} }
+function countSound(n) { if (!ac || ac.state !== 'running') return; if (!countBuf) { sfx('beep', n ? 440 : 880); return; } const [at, len] = COUNT_AT[n], s = ac.createBufferSource(), g = ac.createGain(); s.buffer = countBuf; g.gain.value = .8; s.connect(g); g.connect(fx); s.start(0, at, len); }
+/* ---- what a ghost's lap sounded like: [when, which, how much], written down as it happens and played back by watch.js ---- */
+const KEPT = ['hop', 'wheelie', 'glide', 'fold', 'slip', 'fall', 'splash', 'burn', 'nitro', 'boost', 'bottle', 'tier', 'lip', 'trick', 'hit', 'gust', 'land', 'swing'];
+function keepSound(n, v = 1) { if (quiet || !TRIAL.on || TRIAL.watch || mode !== 'race') return; const T = who ? who.trial : TRIAL.me, i = KEPT.indexOf(n); if (T && i >= 0 && T.ev.length < 500) T.ev.push([Math.round((RACE.t - T.from) * 10) / 10, i, Math.round(v * 100) / 100]); }
+/* whose engine is running: yours, or the one in the ghost you are watching */
+const heardVid = () => TRIAL.watch ? TRIAL.watch.rec.v : vid, topOf = v => v === vid ? P.topSpeed : VEHICLES[v].set.topSpeed ?? Object.values(TUNING).flat().find(r => r[0] === 'topSpeed')[2];
 async function loadBank() {
   try {  motor.buf = await ac.decodeAudioData(await fetchSound('sounds/effects.mp3')); }
   catch { return; }                                        // no engine note then, but the game still plays
@@ -40,14 +49,14 @@ async function loadBank() {
   motor.loops = Object.fromEntries([...TYRES, 'wind'].map(id => [id, loopOf(id, fx)]));
 }
 function landSound(impact) {
-  if (!ac || ac.state !== 'running' || !(impact > 5)) return; const E = ENGINE[vid], q = clamp((impact - 6) / 52, 0, 1), on = k.feat ? 'asphalt' : surfFx(), r = (1.18 - E.heavy * .32) * (.95 + Math.random() * .1);
+  if (impact > 5) keepSound('land', impact); if (!ac || ac.state !== 'running' || !(impact > 5)) return; const E = ENGINE[heardVid()], q = clamp((impact - 6) / 52, 0, 1), on = k.feat ? 'asphalt' : surfFx(), r = (1.18 - E.heavy * .32) * (.95 + Math.random() * .1);
   shot('susp', .16 + .6 * q, r); shot((TREAD[on] || TREAD.mat)[4], .12 + .62 * q, r * (on === 'ice' ? .85 : 1)); if (q > .45) shot('landhard', (q - .35) * (.6 + E.heavy * .4), r); if (on === 'asphalt' && WEATHER[wx].wet) shot('landwet', .25 * q, 1.2);
 }
 /* Every frame: revs and gears for the engine, then the tyres, then the air rushing past. */
 function runSound(dt) {
-  const run = mode === 'race' || mode === 'count', n = ac.currentTime; aim(wet.gain, mode !== 'title' ? WEATHER[wx].hiss * .55 : 0, .3); aim(jetG.gain, run && k.boost.nitro > 0 ? .2 : 0); if (!motor.loops) return;
+  const vid = heardVid(), VH = VEHICLES[vid], top = topOf(vid), run = mode === 'race' || mode === 'count', n = ac.currentTime; aim(wet.gain, mode !== 'title' ? WEATHER[wx].hiss * .55 : 0, .3); aim(jetG.gain, run && k.boost.nitro > 0 ? .2 : 0); if (!motor.loops) return;
   if (motor.id !== vid) { motor.on.forEach(q => { q.g.gain.setTargetAtTime(0, n, .03); q.s.stop(n + .2); }); motor.id = vid; motor.gear = 0; motor.rpm = ENGINE[vid].idle; motor.on = [0, 1, 2, 3, 4].map(i => loopOf(vid + i, motor.f)); }
-  const E = ENGINE[vid], G = E.gears, sp = Math.abs(k.speed) / P.topSpeed, air = !k.grounded && !k.hopping && k.air > 4, rev = mode === 'count' ? k.revving > 0 : k.stand > 0 || actRev(), dead = !!k.out; motor.cut = Math.max(0, motor.cut - dt);
+  const E = ENGINE[vid], G = E.gears, sp = Math.abs(k.speed) / top, air = !k.grounded && !k.hopping && k.air > 4, rev = mode === 'count' ? k.revving > 0 : k.stand > 0 || actRev(), dead = !!k.out; motor.cut = Math.max(0, motor.cut - dt);
   let gas = !run || dead ? 0 : mode === 'count' ? (rev ? 1 : 0) : rev ? 1 : k.speed < -.5 && motor.brake ? .6 : motor.brake ? 0 : motor.gas, want;
   if (k.speed < 0) { motor.gear = 0; want = lerp(E.idle, E.red * .62, Math.min(1, sp / .3)); }
   else { if (!air) { while (motor.gear < G.length - 1 && sp > G[motor.gear]) { motor.gear++; motor.cut = .1; } while (motor.gear && sp < G[motor.gear - 1] * .82) { motor.gear--; motor.cut = .05; } } want = E.red * .94 * sp / G[motor.gear]; }
@@ -72,12 +81,13 @@ function wakeAudio() {
     const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ac.noise = b; const n = ac.createBufferSource(); n.buffer = b; n.loop = true; n.start();
     const wf = ac.createBiquadFilter(); wet = ac.createGain(); wf.type = 'highpass'; wf.frequency.value = 2200; wet.gain.value = 0; n.connect(wf); wf.connect(wet); wet.connect(fx);
     const jf = ac.createBiquadFilter(); jetG = ac.createGain(); jf.type = 'bandpass'; jf.frequency.value = 2600; jf.Q.value = .6; jetG.gain.value = 0; n.connect(jf); jf.connect(jetG); jetG.connect(fx);
-    loadBank(); loadHits(); startMusic();
+    loadBank(); loadHits(); loadCount(); startMusic();
   } catch { ac = null; }
 }
 function tone(f0, f1, t, type = 'sine', vol = .2, when = 0) { const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + when; o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(f1, n + t); g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t); o.connect(g); g.connect(fx); o.start(n); o.stop(n + t); }
 function hiss(f0, f1, t, vol) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), n = ac.currentTime; s.buffer = ac.noise; s.loop = true; f.type = 'bandpass'; f.frequency.setValueAtTime(f0, n); f.frequency.exponentialRampToValueAtTime(f1, n + t); g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t); s.connect(f); f.connect(g); g.connect(fx); s.start(); s.stop(n + t); }
 function sfx(n, v = 1) {
+  keepSound(n, v);
   if (quiet || !ac || ac.state !== 'running') return;
   if (n === 'hop') shot('susp', .22, 1.5);
   if (n === 'wheelie') tone(180, 420, .2, 'sawtooth', .1);
@@ -94,6 +104,10 @@ function sfx(n, v = 1) {
   if (n === 'lip') { hiss(260, 1700, .32, .5); shot('susp', .3, 1.35); }
   if (n === 'link') { const f = 440 * 2 ** ([0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24][Math.min(v - 1, 10)] / 12); tone(f, f * 1.005, .1, 'square', .05); tone(f * 2, f * 2, .12, 'triangle', .07, .03); }
   if (n === 'paid') { const l = clamp(Math.round(v / 900), 1, 5); for (let i = 0; i <= l; i++) { const f = 523 * 2 ** ([0, 4, 7, 12, 16, 19][i] / 12); tone(f, f * 1.01, .2, 'square', .06, i * .06); } hiss(900, 5200, .2 + l * .09, .18); }
+  if (n === 'infect') { tone(220, 110, .5, 'sawtooth', .16); tone(233, 104, .55, 'sawtooth', .14, .04); tone(660, 330, .3, 'square', .05, .02); hiss(500, 2600, .45, .35); }
+  if (n === 'boom') { tone(150, 28, .9, 'sine', .75 * v); tone(90, 30, .5, 'sawtooth', .3 * v); hiss(2400, 90, 1.1, 1.3 * v); hiss(500, 60, .7, 1 * v); shot('landhard', .9 * v, .6); }
+  if (n === 'box') { hiss(3800, 7000, .16, .35); shot('knock', .5, 1.5); tone(523, 784, .1, 'square', .07); tone(1046, 1568, .16, 'triangle', .14, .07); }
+  if (n === 'star') { for (let i = 0; i < 3 + v; i++) { const f = 660 * 2 ** ([0, 4, 7, 12, 16, 19][i] / 12); tone(f, f * 1.01, .22, 'square', .07, i * .07); } }
   if (n === 'finish') { for (const [f, w] of [[660, 0], [880, .12], [1320, .24]]) tone(f, f * 1.01, .3, 'square', .09, w); hiss(400, 3200, .7, .3); }
   if (n === 'winner') { for (const [f, w] of [[523, 0], [659, .13], [784, .26], [1047, .4], [784, .56], [1047, .68]]) { tone(f, f * 1.005, .32, 'square', .08, w); tone(f / 2, f / 2, .32, 'sawtooth', .06, w); } hiss(900, 5000, 1.1, .22); }
   if (n === 'shutter') { hiss(5200, 2600, .05, .5); shot('knock', .35, 2.6); }
