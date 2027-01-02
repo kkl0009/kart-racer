@@ -34,6 +34,7 @@ function poseVehicle(m, vehicle, s, T, al) {
     else if (kind === 3) { ease(0, 1, [.62, y + (caged ? .62 : .74) + .05 * b, z + .14 + .13 * b], q); pose.head[1] += .55 * q; pose.tor[2] -= .1 * q; }                                                     // wave to the crowd
     else { ease(0, -1, [-.3 * x + .16 * Math.sin(u * 26) * x, y + 1.02, z + .02 + .12 * Math.cos(u * 26)], q); pose.head[0] = lerp(pose.head[0], -.2, q); pose.tor[0] -= pose.tor[0] * .6 * q; }                          // lasso
   }
+  m.carry = (m.carry || 0) + ((m.bombs ? 1 : 0) - (m.carry || 0)) * .2; { const toss = s.act?.id[0] === 'B' ? s.act : null; if (!T && (m.carry > .02 || toss)) bombArm(pose, toss, m.carry, caged); m.tossing = !!toss && toss.u < .8; }
   m.driver.root.quaternion.identity(); m.driver.root.position.set(0, 0, 0); let W = 0;
   if (T?.id) {
     const tr = (T.gl ? GLIDES : TRICKS)[vehicle][T.g][T.dir], u = clamp((T.t + al) / T.dur, 0, 1), ramp = tr.path.length ? .36 : .3, e = smooth(tr.free ? (u - .2) / .6 : u); W = smooth(u / ramp) * smooth((1 - u) / ramp);
@@ -49,7 +50,13 @@ function poseVehicle(m, vehicle, s, T, al) {
   }
   if (s.wob) { const q = s.wob / 48; s.tilt.rotation.z += Math.sin(s.wob * .55) * .3 * q; s.tilt.rotation.x += Math.sin(s.wob * .4) * .1 * q; pose.tor[2] += Math.sin(s.wob * .55 + 1) * .5 * q; pose.tor[0] += .4 * q; }
   if (s.down) { toppled(m, s.down, s.al ?? 1); throwRider(m, s.down, s.al ?? 1); return; } seatRider(m);
-  m.driver.apply(pose, W);
+  m.driver.apply(pose, W); m.hand = pose.hR;
+}
+/* one arm up with a bomb in it, and the throw: over the top, or a flick back over the shoulder */
+function bombArm(pose, toss, w, caged) {
+  const H = pose.hips, x = caged ? .44 : .36, y = H[1] + (caged ? .74 : .9), z = H[2], hold = [-x, y, z + (caged ? .2 : .04)]; let to = hold, q = w, tw = -.18 * w, lean = 0;
+  if (toss) { const u = toss.u, go = smooth(u / .28), home = smooth((u - .55) / .45), end = toss.id === 'B:f' ? [-.16, y - .12, z + .74] : [-x * .8, y - .1, z - .62]; q = 1; to = hold.map((n, i) => lerp(lerp(n, end[i], go), n, home)); if (!w) q = 1 - home; const k1 = go * (1 - home); tw = (toss.id === 'B:f' ? .55 : -.7) * k1 - .18 * (1 - k1); lean = (toss.id === 'B:f' ? .3 : -.22) * k1; }
+  pose.hR = pose.hR.map((n, i) => lerp(n, to[i], q)); pose.tor[1] += tw; pose.tor[0] += lean; pose.head[1] -= tw * .7;
 }
 /* the chase camera, for whoever is k. v = where they are drawn, CA = where the camera was a step ago */
 function aimCam(v, steep, CA, al, dt) {

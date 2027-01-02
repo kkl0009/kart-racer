@@ -111,7 +111,7 @@ function rudeness(u, aim) {
 }
 /* ---- which clip an id stands for. The same short ids travel to other players. ---- */
 function findClip(id, vehicle) { const [g, n] = id.split(':'); return g === 'I' ? IDLES[vehicle][n] : g === 'T' ? (n === 'left' ? BIRD : TAUNTS[vehicle][n]) : g === 'K' ? KICKS[vehicle][n] : g === 'M' ? MAD : g === 'O' ? (vehicle === 'buggy' ? CAGED : PANIC)[n] : null; }
-const ACT_ID = /^(I:[01]|[TK]:(left|right)|T:down|M:0|O:(pit|water|lava))$/;
+const ACT_ID = /^(I:[01]|[TK]:(left|right)|T:down|B:[fb]|M:0|O:(pit|water|lava))$/;
 /* Lays the current clip over the pose the rider would have anyway. Changes from one to another are blended. */
 function actPose(m, vehicle, pose, s, busy) {
   const now = s.now || 0, M = m.acting ||= { key: '', t0: 0, last: null, from: null }, S = [0, ...SEATS[vehicle].hips], put = (q, v) => v.map((n, i) => 'hips hL hR fL fR'.includes(q) ? n + S[i] : n);

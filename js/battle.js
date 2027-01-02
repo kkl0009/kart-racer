@@ -5,40 +5,47 @@
      they turn red too. Everyone red before the clock runs out: the
      infected win. Anyone left clean: the survivors do.
    Hot Potato: whoever is It tags someone else to be rid of it. When the
-     hidden clock runs out, everyone who is It is out, and the next round
-     begins without them. Last one riding wins.
-   Bomb Squad: bombs from the boxes, three hits to win (bombs.js).
+     hidden clock runs out, everyone who is It is out. The next round picks
+     from those left, right where they are. Last one riding wins.
+   Whoever starts red is held for five seconds: long enough to aim, and to
+     charge a start like the one off the grid. Kicked off by someone clean,
+     they go back to the start line and are held there a moment.
+   Bomb Squad: bombs from the boxes. A hit gives you a star and takes one
+     off them. Three stars win (bombs.js).
    A battle travels as a lap count, like a freestyle run does: 200 + its
-   minutes, 300, or 400 + lives. The host's page is the referee: it decides
+   minutes, 300, or 400. The host's page is the referee: it decides
    who touched whom and sends the whole state about 20 times a second
    (battleNews). Every other page shows that, and reports a touch or a
    throw of its own (claim), which the referee checks.
    Riders are numbered the same on every page: the people on the grid in
    order, then the CPU riders. it, out: one bit for each.
-   ph: 0 on the grid between rounds, 1 on, 2 a breather, 3 over.
+   ph: 1 on, 2 a breather, 3 over.
    To add a battle: a line in BATTLES, a code in batOf and its rules here.
    ================================================================ */
 const BATTLES = [
   { id: 'infect', name: 'Infection', col: '#ff3b2a', say: 'One rider starts infected, five seconds behind, with endless nitrous. Touch someone and they turn too. Infect everyone before time runs out, or survive.' },
   { id: 'tag', name: 'Hot Potato', col: SPRAY.orange, say: 'Whoever is It has endless nitrous. Run into someone to pass it on. Nobody knows when it blows until the last ten seconds. If you are It, you are out. Last one riding wins.' },
-  { id: 'bomb', name: 'Bomb Squad', col: SPRAY.acid, say: 'Smash the boxes, grab bombs, throw them. Every hit is a star. Three stars win it, and three hits put you out.' },
+  { id: 'bomb', name: 'Bomb Squad', col: SPRAY.acid, say: 'Smash the boxes, grab bombs, throw them. Every hit wins you a star and costs them one. First to three stars wins.' },
 ];
-const BAT_MINS = [1, 2, 3, 5]; let batMin = load('skidloop.batmin', 2), batLives = load('skidloop.batlives', 3); if (!BAT_MINS.includes(batMin)) batMin = 2; if (batLives !== 0) batLives = 3;
-const batCode = () => [200 + batMin, 300, 400 + batLives][FRONT.bat], batOf = n => BAT_MINS.includes(n - 200) ? 'infect' : n === 300 ? 'tag' : n === 403 || n === 400 ? 'bomb' : '';
+const BAT_MINS = [1, 2, 3, 5]; let batMin = load('skidloop.batmin', 2); if (!BAT_MINS.includes(batMin)) batMin = 2;
+const batCode = () => [200 + batMin, 300, 400][FRONT.bat], batOf = n => BAT_MINS.includes(n - 200) ? 'infect' : n === 300 ? 'tag' : n === 400 ? 'bomb' : '';
 const BT = { on: false, kind: '', L: [], ph: 1, rnd: 1, t: 0, end: 0, it: 0, out: 0, lead: -1, stars: [], lives: [], when: [], made: [], first: 0, bombs: [], evs: [], n: 0, heard: 0, safe: [], ready: [], outAt: [], seen: null, last: false, redWon: false, at: 0 };
 const has = (m, i) => i >= 0 && !!(m >> i & 1), isIt = i => has(BT.it, i), isOut = i => has(BT.out, i), batSlots = f => BT.L.map((_, i) => i).filter(f), alive = () => batSlots(i => !isOut(i)), countOf = l => l.length;
-const batGone = i => isOut(i) && frame - (BT.outAt[i] ?? frame) > 125, slotOf = q => BT.L.findIndex(e => e.q() === q), batHead = () => BT.kind === 'infect' ? 300 : BT.kind === 'tag' ? 150 : 0, batLeft = () => Math.max(0, BT.end - BT.t), clean = () => alive().filter(i => !isIt(i));
-const batHold = q => BT.on && mode === 'race' && (BT.ph === 0 || BT.ph === 1 && BT.t < batHead() && isIt(slotOf(q)));      // nobody moves on the grid, and It gives the rest a head start
+const batGone = i => isOut(i) && frame - (BT.outAt[i] ?? frame) > 125, slotOf = q => BT.L.findIndex(e => e.q() === q), batHead = () => BT.kind === 'bomb' ? 0 : 300, batLeft = () => Math.max(0, BT.end - BT.t), clean = () => alive().filter(i => !isIt(i));
+const holdLeft = q => !BT.on || mode !== 'race' || BT.ph !== 1 || q.gone ? 0 : Math.max(q.pen || 0, isIt(slotOf(q)) ? batHead() - BT.t : 0), batHold = q => holdLeft(q) > 0;      // steps until they may go: It gives the rest a head start
+/* held: turn on the spot, and rev for the same start boost as off the grid. Then let go */
+function holdOn(inp) { k.chg = inp.accel ? (k.chg || 0) + 1 : 0; k.held1 = true; k.revving = k.chg; k.drift = 0; k.trick = null; k.about = null; if (k.glide) { closeGlider(); k.launch = null; } k.wheelie = 0; if (k.grounded && !k.out && !k.down) { k.yaw -= inp.stick * 3.4 * DEG; k.dir = k.yaw; k.slide = 0; camS.yaw += wrap(k.yaw - camS.yaw) * .12; } const o = { ...IDLE }; for (const n of ['camX', 'camY', 'camReset', 'look']) o[n] = inp[n]; return o; }
+function letGo() { if (!k.held1) return; k.held1 = false; k.revving = 0; k.goT = 45; const r = startResult(k.chg || 0); k.chg = 0; if (r === 'burn') { k.spin = 55; k.burn = 70; note('Too early', '#ffb59a'); } else if (r) { boost('pad', r); note(r === 70 ? 'Perfect start' : 'Start boost', '#ffd23f'); } }
 const batName = i => { const e = BT.L[i]; return !e ? 'Someone' : e.me ? (RACE.online ? net.name : seats > 1 ? 'P1' : 'You') : e.peer ? net.ghosts.get(e.peer)?.name || e.name : e.r.c.name; }, isLocal = e => e.me || !!e.r?.mate, starters = n => n > 9 ? 3 : n > 4 ? 2 : 1;
 function pickIt(l, n) { let m = 0; for (const i of [...l].sort(() => Math.random() - .5).slice(0, Math.min(n, l.length - 1))) m |= 1 << i; return m; }
 function battleInit() {                                     // once everyone is on the grid
   const kind = batOf(RACE.laps); clearBattle(); if (!kind) return; const n = [];
   for (const id of RACE.grid) { const r = /^m[123]$/.test(id) ? racers.find(q => q.c.seat === +id[1]) : null; if (id === myId()) n.push({ me: true, q: () => me }); else if (r) n.push({ r, q: () => r.k }); else if (!/^m[123]$/.test(id)) n.push({ peer: id, name: net.ghosts.get(id)?.name || 'Driver', q: () => rivals.get(id) || null }); }
   for (const r of racers) if (!r.c.seat) n.push({ r, cpu: true, q: () => r.k }); const zero = () => n.map(() => 0);
-  Object.assign(BT, { on: true, kind, L: n, ph: 1, rnd: 1, t: 0, it: 0, out: 0, lead: -1, stars: zero(), lives: n.map(() => RACE.laps === 403 ? 3 : 9), when: zero(), made: zero(), first: 0, bombs: zero(), evs: [], heard: 0, safe: zero(), ready: zero(), outAt: [], last: false, redWon: false, at: performance.now(), seen: null, end: kind === 'infect' ? (RACE.laps - 200) * 3600 : 36000 }); net.claims = [];
+  Object.assign(BT, { on: true, kind, L: n, ph: 1, rnd: 1, t: 0, it: 0, out: 0, lead: -1, stars: zero(), lives: zero(), when: zero(), made: zero(), first: 0, bombs: zero(), evs: [], heard: 0, safe: zero(), ready: zero(), outAt: [], last: false, redWon: false, at: performance.now(), seen: null, end: kind === 'infect' ? (RACE.laps - 200) * 3600 : 36000 }); net.claims = [];
   if (boss()) { if (kind !== 'bomb') BT.first = BT.it = pickIt(alive(), kind === 'tag' ? starters(n.length) : 1); if (kind === 'tag') BT.end = fuseTime(); } BT.seen = { it: 0, out: 0, rnd: 1, ph: 1, lead: -1, stars: zero() }; if (kind === 'bomb') setBoxes();
 }
-const fuseTime = () => batHead() + 1800 + Math.round(Math.random() * 1800);
+const fuseTime = () => 300 + 1800 + Math.round(Math.random() * 1800);
 function clearBattle() { if (BT.on) for (const e of BT.L) markOf(e, null); BT.on = false; BT.L = []; clearBombs(); SPEC.clear(); document.body.classList.remove('spect'); if ($('spec')) $('spec').hidden = true; }
 /* ---- events: [count, what, ...]. Done here at once, and sent to everyone else for a couple of seconds ---- */
 function batEv(...e) { const q = [++BT.n, ...e]; BT.evs.push({ at: performance.now(), q }); batDo(q); }
@@ -61,16 +68,15 @@ function hearClaim(g, c) {
 /* ---- the referee ---- */
 function touch(i, j) {                                      // i is It and has run into j
   if (!boss() || BT.kind === 'bomb' || BT.ph !== 1 || BT.t < batHead() || !isIt(i) || isIt(j) || isOut(i) || isOut(j) || BT.t < BT.ready[i] || BT.t < BT.safe[j]) return;
-  BT.it |= 1 << j; BT.made[i]++; BT.ready[j] = BT.t + 50; if (BT.kind === 'tag') { BT.it &= ~(1 << i); BT.safe[i] = BT.t + 180; } else BT.when[j] = BT.t; batEv(5, i, j);
+  BT.it |= 1 << j; BT.made[i]++; BT.ready[j] = BT.t + 50; if (BT.kind === 'tag') { BT.it &= ~(1 << i); BT.safe[i] = BT.t + 90; } else BT.when[j] = BT.t; batEv(5, i, j);
 }
 const canTouch = (a, b, R) => a && b && !a.down && !b.down && !a.out && !b.out && !a.gone && !b.gone && !a.pipe && !b.pipe && Math.abs(a.y - b.y) < 1.5 && Math.hypot(a.x - b.x, a.z - b.z) < R;
 function finishBattle() { BT.last = true; BT.ph = 2; BT.t = 0; }
 function referee() {
   const l = alive(); for (const i of l) { const e = BT.L[i]; if (e.peer && !net.ghosts.has(e.peer)) { BT.out |= 1 << i; BT.when[i] = BT.kind === 'tag' ? BT.rnd : BT.t; } }
-  if (BT.ph === 0) { if (BT.t >= 0) { BT.ph = 1; BT.t = 0; } return; }
   if (BT.ph === 2) {
-    if (BT.last) { if (BT.t > 150) BT.ph = 3; return; } if (BT.t < 190) return; const q = alive(); if (q.length < 2) { BT.ph = 3; return; }
-    BT.rnd++; BT.it = pickIt(q, starters(q.length)); BT.end = fuseTime(); BT.safe.fill(0); BT.ready.fill(0); BT.ph = 0; BT.t = -215; return;
+    if (BT.last) { if (BT.t > 150) BT.ph = 3; return; } if (BT.t < 150) return; const q = alive(); if (q.length < 2) { BT.ph = 3; return; }
+    BT.rnd++; BT.it = pickIt(q, starters(q.length)); BT.end = fuseTime(); BT.safe.fill(0); BT.ready.fill(0); BT.ph = 1; BT.t = 0; return;
   }
   if (BT.ph !== 1) return; if (BT.kind === 'bomb') { if (BT.stars.some(n => n > 2) || alive().length < 2 || BT.t > BT.end) finishBattle(); return; }
   const its = alive().filter(isIt), free = clean(); if (!its.length && free.length > 1) BT.it |= pickIt(free, 1);      // It has left the room
@@ -82,32 +88,32 @@ function referee() {
 function battleStep(run) {
   if (RACE.online) { watchFriends(); checkBots(); }
   if (RACE.phase === 'done') { if (++RACE.wait > 20) { $('big').textContent = ''; $('photo').hidden = true; beginShow(); } return; } if (!run) return; BT.t++; if (boss()) referee(); else if (performance.now() - BT.at > 8000) BT.ph = 3; else if (BT.ph === 1 && BT.kind !== 'bomb') mineTouch(); react();
-  BT.L.forEach((e, i) => { const q = e.q(); if (!q) return; q.gone = batGone(i); if (q.far) return; if (isIt(i)) { q.nos = 100; } if (batHold(q)) { q.speed = 0; for (const b in q.boost) q.boost[b] = 0; } });
+  BT.L.forEach((e, i) => { const q = e.q(); if (!q) return; q.gone = batGone(i); if (q.far) return; if (isIt(i)) q.nos = 100; if (batHold(q)) { if (!q.out && !q.down) q.speed = 0; for (const b in q.boost) q.boost[b] = 0; if (q.pen) q.pen--; } });
+  heldClock();
   if (BT.kind === 'bomb') stepBombs(); const left = batLeft(); if (BT.ph === 1 && BT.kind !== 'bomb' && left <= 600) { const n = Math.ceil(left / 60); if (left % 60 === 0 && left) { sfx('beep', left > 180 ? 440 : 660); if (!splitOn()) $('big').textContent = n; } if (left === 600) note('Ten seconds!', '#ffd23f'); }
-  if (BT.ph === 0) { const n = Math.ceil(-BT.t / 60); if (BT.t < 0 && BT.t >= -180 && BT.t % 60 === 0) { countSound(n); $('big').textContent = n; } } if (BT.ph === 3) endBattle();
+  if (BT.ph === 3) endBattle();
 }
+/* three, two, one for whoever at this screen is being held */
+function heldClock() { let beep = -1; eachSeat(i => { const n = holdLeft(k); if (n > 0 && n <= 180 && n % 60 === 0) beep = Math.max(beep, n / 60); if (n === 1) beep = Math.max(beep, 0); }); if (beep >= 0) countSound(beep); if (splitOn()) return; const n = holdLeft(me), e = $('big'); if (n > 0) { const t = n <= 180 ? String(Math.ceil(n / 60)) : ''; if (e.textContent !== t) e.textContent = t; BT.held = true; } else if (BT.held) { BT.held = false; e.textContent = me.gone ? '' : 'Go'; } }
 function mineTouch() {                                      // a guest's own bumps, seen without delay
   if (BT.t < batHead() || me.gone || frame < (BT.told || 0)) return; const i = BT.L.findIndex(e => e.me); if (isOut(i)) return; for (const j of alive()) if (j !== i && isIt(i) !== isIt(j) && canTouch(me, BT.L[j].q(), 1.95)) { BT.told = frame + 25; claim(0, j); return; }
 }
 const toSeat = (i, f) => { const e = BT.L[i]; if (e?.me) f(); else if (e?.r?.mate) { const was = quiet; e.r.drive(f); quiet = was; } }, eachSeat = f => BT.L.forEach((e, i) => { if (isLocal(e)) toSeat(i, () => f(i)); });
 /* whatever changed since the last step, told to whoever is watching here */
 function react() {
-  const s = BT.seen, red = BT.kind === 'infect'; if (!s) return; if (s.rnd !== BT.rnd) { s.rnd = BT.rnd; s.it = 0; placeRound(); }
-  if (s.ph !== BT.ph) { if (BT.ph === 1 && s.ph === 0) { $('big').textContent = 'Go'; countSound(0); k.goT = 45; } if (BT.ph === 2) $('big').textContent = ''; s.ph = BT.ph; }
-  const fresh1 = BT.it & ~s.it; if (fresh1) { for (const i of batSlots(i => has(fresh1, i))) { const begins = BT.t < 30 || !s.it; if (begins) toSeat(i, () => { note(red ? 'You are infected' : 'You are It', '#ff5a3a'); sfx('infect'); }); } }
+  const s = BT.seen, red = BT.kind === 'infect'; if (!s) return; if (s.rnd !== BT.rnd) { s.rnd = BT.rnd; s.it = 0; BT.it && eachSeat(i => { if (!isIt(i)) note(`Round ${BT.rnd}. ${batSlots(isIt).map(batName).join(' and ')} ${batSlots(isIt).length > 1 || batName(batSlots(isIt)[0]) === 'You' ? 'are' : 'is'} It`, '#ffd23f'); }); }
+  if (s.ph !== BT.ph) { if (BT.ph === 2) $('big').textContent = ''; s.ph = BT.ph; }
+  const fresh1 = BT.it & ~s.it; if (fresh1) { for (const i of batSlots(i => has(fresh1, i))) { const begins = BT.t < 30 || !s.it; if (begins) toSeat(i, () => { if (BT.t >= batHead()) note(red ? 'You are infected' : 'You are It', '#ff5a3a'); sfx('infect'); }); } }
   s.it = BT.it; const gone1 = BT.out & ~s.out; if (gone1) for (const i of batSlots(i => has(gone1, i))) { BT.outAt[i] = frame; toSeat(i, () => { dropChain(); note('You are out', '#ff5a3a'); }); } s.out = BT.out;
   if (BT.kind === 'bomb') { BT.stars.forEach((n, i) => { if (n > s.stars[i]) toSeat(i, () => { sfx('star', n); }); s.stars[i] = n; }); if (s.lead !== BT.lead) { if (BT.lead >= 0) toSeat(BT.lead, () => note('You have the crown', '#ffd23f')); s.lead = BT.lead; } }
 }
 function passSeen(i, j) {                                   // i got j
   const red = BT.kind === 'infect', b = BT.L[j]?.q(), a = BT.L[i]?.q(); if (!b) return; for (let n = 0; n < 16; n++) spark(b.x, b.y + .8, b.z, (Math.random() - .5) * 9, (Math.random() - .5) * 9, n % 2 ? 0xff3b1a : 0xffb030, 1.1, 1.4); burst(b.x, b.y + 1, b.z, 0xff4a1a, 3, 16); heard(b, v => { sfx('infect'); hitShot('smack1', .7 * v); });
   toSeat(j, () => { note((red ? 'Infected by ' : 'Tagged by ') + batName(i), '#ff5a3a'); rumble(400, .9, .9); }); if (!b.far && !b.down && !b.out) { b.spin = red ? 22 : 40; b.drift = 0; b.trick = null; b.spinKeep = .93; }      // a moment to get away from them
+  if (!red) { const o = BT.L[i].q(); if (o) o.safeTo = frame + 90; }
   toSeat(i, () => { note(red ? 'Infected ' + batName(j) : 'Passed it to ' + batName(j), red ? '#ff8a5a' : SPRAY.acid); rumble(180, .5, .6); }); const n = clean().length; if (red) eachSeat(q => { if (q !== i && q !== j) note(n ? `${batName(j)} is infected. ${n} left` : 'Everyone is infected', '#ffb59a'); }); void a;
 }
 function blowSeen(m) { for (const i of batSlots(i => has(m, i))) { const q = BT.L[i].q(); if (!q) continue; boomFx(q.x, q.y + .6, q.z); if (!q.far && !q.down) knockOff(q, { x: q.x - Math.sin(q.yaw) * .6, y: q.y, z: q.z - Math.cos(q.yaw) * .6, label: 'the clock', boom: true }); } const l = batSlots(i => has(m, i)).map(batName); eachSeat(i => { if (!has(m, i)) note(l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)} are out` : `${l[0]} ${l[0] === 'You' ? 'are' : 'is'} out`, '#ffd23f'); }); }
-/* everyone who is left, back behind the line. It starts at the back */
-function placeRound() {
-  const l = alive().sort((a, b) => isIt(a) - isIt(b) || a - b); l.forEach((i, n) => { const e = BT.L[i], [s, a] = gridSpot(n); if (e.me) { resetKart(s, a); k.nos = 30; snapCam(); snap(); myWas = k.s; myProg = ahead(k.s); } else if (e.r && !e.r.k.far) { if (e.r.mate) e.r.place(s, a); else e.r.line(n); e.r.k.nos = 30; } }); for (const e of BT.L) { const q = e.q(); if (q && !q.far) noChain(q); } $('big').textContent = '';
-}
 function placeIt() { let n = BT.L.length; BT.L.forEach((e, i) => { if (!isIt(i) || e.far1) return; const [s, a] = gridSpot(n++ + 2); e.far1 = true; if (e.me) { resetKart(s, a); k.nos = 100; snapCam(); snap(); myWas = k.s; myProg = ahead(k.s); } else if (e.r && !e.r.k.far) { if (e.r.mate) e.r.place(s, a); else e.r.line(n + 1); } }); }      // the first time, during the countdown
 function endBattle() {
   if (RACE.phase !== 'run') return; payChain(); for (const r of mates()) r.drive(payChain); mine.fin = RACE.t; me.stat.done = true; for (const r of racers) { r.run.fin = RACE.t; if (r.k.stat) r.k.stat.done = true; } for (const e of RACE.ents.values()) e.fin = RACE.t;
@@ -115,10 +121,10 @@ function endBattle() {
 }
 /* ---- who came where ---- */
 const entSlot = e => BT.L.findIndex(q => e.me ? q.me : e.r ? q.r === e.r : q.peer === e.peer);
-function batScore(i) { if (i < 0) return -1; if (BT.kind === 'bomb') return BT.stars[i] * 1e7 + (isOut(i) ? BT.when[i] / 10 : 1e6 + BT.lives[i] * 1e5); if (BT.kind === 'tag') return isOut(i) ? BT.when[i] * 100 + BT.made[i] : 1e6; return BT.redWon ? (has(BT.first, i) ? 1e7 : 0) + BT.made[i] * 1e5 + BT.when[i] / 1e3 : isIt(i) || isOut(i) ? BT.when[i] : 1e7 + (1 - i * .01); }
+function batScore(i) { if (i < 0) return -1; if (BT.kind === 'bomb') return BT.stars[i] * 1e7 + BT.made[i] * 1e4 - BT.lives[i]; if (BT.kind === 'tag') return isOut(i) ? BT.when[i] * 100 + BT.made[i] : 1e6; return BT.redWon ? (has(BT.first, i) ? 1e7 : 0) + BT.made[i] * 1e5 + BT.when[i] / 1e3 : isIt(i) || isOut(i) ? BT.when[i] : 1e7 + (1 - i * .01); }
 const batWinText = w => BT.kind === 'infect' ? (BT.redWon ? 'INFECTED WIN' : clean().length === 1 ? null : 'SURVIVORS WIN') : null;
 function batFate(i) {
-  if (BT.kind === 'bomb') return isOut(i) ? 'Bombed out' : BT.lives[i] > 3 ? 'Still riding' : `${BT.lives[i]} ${BT.lives[i] === 1 ? 'life' : 'lives'} left`; if (BT.kind === 'tag') return isOut(i) ? `Out in round ${BT.when[i]}` : BT.ph === 3 || BT.last ? 'Last one riding' : isIt(i) ? 'It' : 'In'; return has(BT.first, i) ? 'Patient zero' : isIt(i) ? 'Infected at ' + clockOf(BT.when[i]) : isOut(i) ? 'Left' : BT.ph === 3 || BT.last ? 'Survived' : 'Clean';
+  if (BT.kind === 'bomb') return `${BT.made[i]} ${BT.made[i] === 1 ? 'hit' : 'hits'}, caught ${BT.lives[i] === 1 ? 'once' : BT.lives[i] === 2 ? 'twice' : BT.lives[i] + ' times'}`; if (BT.kind === 'tag') return isOut(i) ? `Out in round ${BT.when[i]}` : BT.ph === 3 || BT.last ? 'Last one riding' : isIt(i) ? 'It' : 'In'; return has(BT.first, i) ? 'Patient zero' : isIt(i) ? 'Infected at ' + clockOf(BT.when[i]) : isOut(i) ? 'Left' : BT.ph === 3 || BT.last ? 'Survived' : 'Clean';
 }
 function drawBatRun(T, cell) {
   const l = RACE.order, b = BATTLES.find(q => q.id === BT.kind), bomb = BT.kind === 'bomb'; $('restitle').textContent = 'Results'; $('ressub').textContent = `${b.name}, ${l.length} riders${BT.kind === 'tag' ? `, ${BT.rnd} ${BT.rnd === 1 ? 'round' : 'rounds'}` : ''}`; T.replaceChildren(); T.className = 'times'; const h = T.insertRow(); for (const q of ['', 'Rider', 'Vehicle', bomb ? 'Stars' : 'How it went', bomb ? 'How it went' : BT.kind === 'tag' ? 'Tags' : 'Infected', 'Kicks landed']) cell(h, q, 'h');
@@ -143,7 +149,10 @@ function batThink(r) {
   if (prey && prey.t.s > 0 && prey.t.s < 90) { r.pick = clamp(prey.q.l, -10.5, 10.5); r.nextLook = 5; } const inp = r.think();
   if (red) {
     inp.cell = k.grounded && !r.urgent && (k.drift ? Math.abs(k.slide) < 30 : Math.abs(inp.stick) < .8); if (!prey) return inp; const t = prey.t, same = Math.abs(t.s) < 60 && Math.abs(prey.q.y - k.y) < 3;
-    if (t.d < 30 && same && k.grounded && !k.pipe) { inp.drift = inp.driftHit = false; r.holding = 0; inp.stick = clamp(-t.e * 2.6, -1, 1); inp.accel = true; inp.brake = false; inp.cell = Math.abs(t.e) < .35; if (Math.abs(t.e) > 1.1) { inp.cell = false; if (k.speed > 26) { inp.accel = false; inp.brake = true; } } if (t.e < .4 && prey.q.speed < 10 && t.d < 9 && k.speed > 45) inp.accel = false; }
+    if (t.d < 30 && same && k.grounded && !k.pipe) { inp.drift = inp.driftHit = false; r.holding = 0; inp.stick = clamp(-t.e * 2.6, -1, 1); inp.accel = true; inp.brake = false; inp.cell = Math.abs(t.e) < .35; const bendy = Math.max(.02, Math.abs(Math.sin(clamp(t.e, -1.57, 1.57)))), most = Math.max(13, (t.d - .6) / (2 * bendy) * P.steer * DEG * 78); if (Math.abs(t.e) > .12 && k.speed > most) { inp.accel = false; inp.cell = false; inp.brake = k.speed > most + 7; } if (Math.abs(t.e) > 2.1 && k.speed > 16 || Math.abs(t.e) > .45 && prey.q.speed < 22 && t.d < 18) quickTurn(t.e > 0 ? -1 : 1, Math.min(Math.PI, Math.abs(t.e))); }      // never faster than it could still turn into them: otherwise it only circles
+    else if (prey.q.speed < 18 && t.s < -6 && t.s > -150 && k.grounded && !k.glide && !k.pipe && !(r.stuck > 240)) {      // went past someone who is hardly moving: turn back for them
+      const p1 = place(k.s - Math.min(22, -t.s), clamp(prey.q.l, -10, 10)), e = wrap(Math.atan2(p1.x - k.x, p1.z - k.z) - k.dir); inp.drift = inp.driftHit = inp.cell = false; r.holding = 0; if (Math.abs(e) > 1.5 && k.speed > 8) quickTurn(e > 0 ? -1 : 1, Math.abs(e)); inp.stick = clamp(-e * 2.4, -1, 1); inp.accel = Math.abs(e) < 1 || k.speed < 18; inp.brake = !inp.accel && k.speed > 30; r.stuck = k.speed < 6 ? (r.stuck || 0) + 1 : Math.max(0, (r.stuck || 0) - 1); }
+    else if (Math.cos(k.dir - heading(k.s)) < -.35 && k.grounded && k.speed > 10 && !k.glide) quickTurn();
     else if (t.s < -7 && t.s > -130 && prey.q.speed > 25 && k.grounded && !k.glide && !k.pipe) {      // everyone comes round again: lie in wait, in their way
       inp.cell = false; if (k.speed > 34) { inp.accel = false; inp.brake = k.speed > 60; } if (t.s > -32) { const p1 = place(k.s + 9, clamp(prey.q.l, -10, 10)); inp.drift = inp.driftHit = false; r.holding = 0; inp.stick = clamp(-wrap(Math.atan2(p1.x - k.x, p1.z - k.z) - k.dir) * 2.2, -1, 1); if (t.s > -14) { inp.accel = true; inp.brake = false; } } }
   } else if (foe) { if (!r.scared) inp.cell = false; if (foe.t.d < 26 && k.nos > 4 && k.grounded && !k.drift && Math.abs(inp.stick) < .5) inp.cell = true; if (foe.t.d < 4.2 && Math.random() < .05 * (.4 + r.c.nerve) && canKick() && kickable(.92)) kick(); }
@@ -168,8 +177,8 @@ function specStep(inp) { const d = inp.trick === 'left' ? -1 : inp.trick === 'ri
 const crownArt = (() => { const g = new THREE.Group(), gold = gloss(mat(0xf7b92b, { metalness: .75, roughness: .25, side: THREE.DoubleSide, emissive: 0x5a3200, emissiveIntensity: .6 })), red = mat(0xd81f3a, { roughness: .3, emissive: 0x500008 }), n = 30, pos = [], idx = []; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, up = Math.abs((i / n * 6 % 1) * 2 - 1); for (const [r, y] of [[.15, 0], [.15 + .035 * up, .09 + .1 * up]]) pos.push(Math.sin(a) * r, y, Math.cos(a) * r); if (i) { const q = i * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); } } const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setIndex(idx); b.computeVertexNormals(); add(g, b, gold); fuse(g, gold, [[new THREE.TorusGeometry(.152, .016, 8, 30), 0, .01, 0, Math.PI / 2], ...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * Math.PI * 2; return [new THREE.SphereGeometry(.024, 10, 8), Math.sin(a) * .187, .2, Math.cos(a) * .187]; })]); fuse(g, red, Array.from({ length: 6 }, (_, i) => { const a = (i + .5) / 6 * Math.PI * 2; return [new THREE.SphereGeometry(.02, 8, 6), Math.sin(a) * .158, .055, Math.cos(a) * .158]; })); return g; })();
 const hazeMat = new THREE.SpriteMaterial({ map: haloTex, color: 0xff2a10, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .95, fog: false }), ringMat = new THREE.MeshBasicMaterial({ map: haloTex, color: 0xff3a18, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), marks = new WeakMap();
 function markOf(e, want) {                                  // want: { it, crown, bomb } or null to take everything off
-  const f = figOf(e); if (!f?.m?.driver) return; let o = marks.get(f.m); if (!o) { if (!want || !(want.it || want.crown || want.bomb)) return; o = { haze: new THREE.Sprite(hazeMat), ring: new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6).rotateX(-Math.PI / 2), ringMat), crown: crownArt.clone(), bomb: bombArt.clone() }; o.haze.scale.setScalar(6.4); o.haze.position.y = .85; o.haze.renderOrder = 3; o.ring.position.y = .09; o.ring.renderOrder = 2; f.m.root.add(o.haze, o.ring); o.crown.position.set(0, .375, -.015); o.crown.rotation.x = -.06; o.crown.scale.setScalar(1.25); f.m.driver.parts.head.add(o.crown); o.bomb.scale.setScalar(.62); o.bomb.position.set(0, 1.02, -.86); f.m.body.add(o.bomb); marks.set(f.m, o); }
-  const w = want || {}; o.haze.visible = o.ring.visible = !!w.it; o.crown.visible = !!w.crown; o.bomb.visible = !!w.bomb; const L = f.m.livery, hot = w.it ? .8 + .35 * Math.sin(performance.now() * .009) : 0; for (const q of [L.shell, L.side]) if (q?.emissive) q.emissive.setRGB(hot, hot * .07, 0);
+  const f = figOf(e); if (!f?.m?.driver) return; let o = marks.get(f.m); if (!o) { if (!want || !(want.it || want.crown || want.bomb)) return; o = { haze: new THREE.Sprite(hazeMat), ring: new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6).rotateX(-Math.PI / 2), ringMat), crown: crownArt.clone(), bomb: bombArt.clone() }; o.haze.scale.setScalar(6.4); o.haze.position.y = .85; o.haze.renderOrder = 3; o.ring.position.y = .09; o.ring.renderOrder = 2; f.m.root.add(o.haze, o.ring); o.crown.position.set(0, .375, -.015); o.crown.rotation.x = -.06; o.crown.scale.setScalar(1.25); f.m.driver.parts.head.add(o.crown); o.bomb.scale.setScalar(.5); f.m.driver.root.add(o.bomb); marks.set(f.m, o); }
+  const w = want || {}; o.haze.visible = o.ring.visible = !!w.it; o.crown.visible = !!w.crown; f.m.bombs = !!w.bomb; o.bomb.visible = !!w.bomb && !f.m.tossing; if (f.m.hand) o.bomb.position.set(f.m.hand[0] - .02, f.m.hand[1] + .24, f.m.hand[2] + .03); const L = f.m.livery, hot = w.it ? .8 + .35 * Math.sin(performance.now() * .009) : 0; for (const q of [L.shell, L.side]) if (q?.emissive) q.emissive.setRGB(hot, hot * .07, 0);
 }
 function drawBattle(now, dt) {                              // after everyone has been put in their place for this frame
   const c = document.body.classList, on = BT.on && mode !== 'show' && mode !== 'title', sp = on && specOn(me) && !splitOn(); if (c.contains('spect') !== sp) { c.toggle('spect', sp); $('spec').hidden = !sp; } if (!on) return;
@@ -179,14 +188,13 @@ function drawBattle(now, dt) {                              // after everyone ha
 }
 /* ---- the panel under the clock. Split screen paints it with the other dials ---- */
 function starPath(c, x, y, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .46 : r; c[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); }
-function heartPath(c, x, y, r) { c.beginPath(); c.moveTo(x, y + r * .9); c.bezierCurveTo(x - r * 1.5, y - r * .1, x - r * .9, y - r * 1.1, x, y - r * .35); c.bezierCurveTo(x + r * .9, y - r * 1.1, x + r * 1.5, y - r * .1, x, y + r * .9); c.closePath(); }
 function paintBattle(c, x, y, u, al, i) {                    // x, y: the top outer corner
   const d = al === 'right' ? -1 : 1, out = isOut(i); c.save(); c.lineJoin = 'round';
   if (BT.kind === 'bomb') {
     const mark = (path, n, col, yy, r, of) => { for (let j = 0; j < of; j++) { path(c, x + d * (r + j * r * 2.35), yy, r); c.strokeStyle = INK; c.lineWidth = r * .62; c.stroke(); c.fillStyle = j < n ? col : '#4a4653'; c.fill(); } };
-    mark(starPath, BT.stars[i], '#ffd23f', y + 5 * u, 5 * u, 3); if (BT.lives[i] <= 3) mark(heartPath, BT.lives[i], '#ff3b5a', y + 15 * u, 3.6 * u, 3);
-    const n = BT.bombs[i], yy = y + 24 * u; for (let j = 0; j < n; j++) { const q = x + d * (3.4 * u + j * 8 * u); c.beginPath(); c.arc(q, yy, 3.1 * u, 0, 7); c.fillStyle = BONE; c.fill(); c.beginPath(); c.arc(q, yy, 2.5 * u, 0, 7); c.fillStyle = INK; c.fill(); c.strokeStyle = BONE; c.lineWidth = .9 * u; c.beginPath(); c.moveTo(q + 1.6 * u, yy - 2 * u); c.lineTo(q + 3.2 * u, yy - 4.2 * u); c.stroke(); c.beginPath(); c.arc(q + 3.4 * u, yy - 4.5 * u, 1.2 * u, 0, 7); c.fillStyle = frame % 10 < 5 ? '#ffd23f' : '#ff5a1f'; c.fill(); }
-  } else { const red = isIt(i), t = out ? 'Out' : BT.kind === 'infect' ? (red ? 'Infected' : 'Clean') : red ? 'You are It' : 'Stay away'; inked(c, t, x, y + 5 * u, 8 * u * (red && !calm ? 1 + .05 * Math.sin(performance.now() * .012) : 1), out ? '#9a95a5' : red ? '#ff4a2a' : SPRAY.acid, MARK, al); const n = clean().length; inked(c, BT.kind === 'infect' ? (red ? `${n} to catch` : `${n} clean`) : `${alive().length} still in`, x, y + 14 * u, 5.4 * u, BONE, MARK, al); }
+    mark(starPath, BT.stars[i], '#ffd23f', y + 5 * u, 5 * u, 3);
+    const n = BT.bombs[i], yy = y + 19 * u, q = x + d * 5 * u; c.globalAlpha = n ? 1 : .55; c.beginPath(); c.arc(q, yy, 5 * u, 0, 7); c.fillStyle = BONE; c.fill(); c.beginPath(); c.arc(q, yy, 4.1 * u, 0, 7); c.fillStyle = INK; c.fill(); c.strokeStyle = BONE; c.lineWidth = 1.3 * u; c.beginPath(); c.moveTo(q + 2.6 * u, yy - 3.2 * u); c.lineTo(q + 5 * u, yy - 6.2 * u); c.stroke(); if (n) { c.beginPath(); c.arc(q + 5.2 * u, yy - 6.5 * u, 1.9 * u, 0, 7); c.fillStyle = frame % 10 < 5 ? '#ffd23f' : '#ff5a1f'; c.fill(); } c.globalAlpha = 1; inked(c, '×' + n, x + d * 13 * u, yy, 9 * u, n >= BOMB.max ? '#ffd23f' : n ? BONE : '#9a95a5', FAT, al);
+  } else { const red = isIt(i), t = out ? 'Out' : BT.kind === 'infect' ? (red ? 'Infected' : 'Clean') : red ? 'You are It' : 'Stay away'; inked(c, t, x, y + 5 * u, 8 * u * (red && !calm ? 1 + .05 * Math.sin(performance.now() * .012) : 1), out ? '#9a95a5' : red ? '#ff4a2a' : SPRAY.acid, MARK, al); const n = clean().length; inked(c, BT.kind === 'infect' ? (red ? `${n} to catch` : `${n} clean`) : `${alive().length} still in`, x, y + 14 * u, 5.4 * u, BONE, MARK, al); const q = BT.L[i].q(), h = BT.ph === 1 ? batHead() - BT.t : 0, mine1 = q && holdLeft(q), t1 = mine1 > 0 ? `You start in ${Math.ceil(mine1 / 60)}` : h > 0 ? `${BT.kind === 'infect' ? 'Infected starts' : 'It starts'} in ${Math.ceil(h / 60)}` : q && q.safeTo > frame && !red ? 'Safe for a second' : ''; if (t1) inked(c, t1, x, y + 22.5 * u, 5.8 * u, mine1 > 0 || h > 0 ? '#ff8a4a' : SPRAY.cyan, MARK, al); }
   c.restore();
 }
 const batClock = () => { const t = f => { const s = Math.ceil(f / 60); return (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0'); }; return mode === 'count' ? (BT.kind === 'infect' ? t(BT.end) : BT.kind === 'tag' ? '?:??' : '0:00') : BT.kind === 'infect' ? t(BT.ph === 1 ? batLeft() : 0) : BT.kind === 'tag' ? (BT.ph === 1 && batLeft() <= 600 ? t(batLeft()) : '?:??') : BT.ph === 1 ? BT.shown = t(Math.max(0, BT.t - 59)) : BT.shown || '0:00'; }, batTape = () => BT.kind === 'tag' ? 'ROUND ' + BT.rnd : BT.kind === 'infect' ? clean().length + ' LEFT' : 'TO 3 ★';
@@ -194,6 +202,7 @@ let btKey = '';
 function drawBatHud() {
   const e = $('bt'), on = BT.on && (mode === 'race' || mode === 'count') && !me.gone; if (e.hidden === on) e.hidden = !on; if (!on) return; const i = BT.L.findIndex(q => q.me), key = [BT.it, BT.out, BT.stars[i], BT.lives[i], BT.bombs[i], frame >> 2].join(); if (key === btKey) return; btKey = key; const c = e.getContext('2d'); c.clearRect(0, 0, e.width, e.height); paintBattle(c, 14, 10, 6, 'left', i);
 }
+function drawHeld() { const e = $('held'), n = holdLeft(me); if (e.hidden === n > 0) e.hidden = n <= 0; if (n > 0) { const t = BT.kind === 'infect' ? 'You are infected' : 'You are It'; if (e.firstElementChild.textContent !== t) e.firstElementChild.textContent = t; const h = `Aim with the stick. ${touchOn ? 'Hold Rev' : 'Hit the gas'} just after 2 for a start boost.`; if (e.lastElementChild.textContent !== h) e.lastElementChild.textContent = h; } }
 /* ---- the menu ---- */
 function drawBattles() { $('batgrid').innerHTML = BATTLES.map((b, i) => `<button class="bat" data-b="${i}" ${i === FRONT.bat ? 'data-first' : ''} style="--c:${b.col}"><canvas width="360" height="200" aria-hidden="true"></canvas><b>${b.name}</b><small>${b.say}</small></button>`).join(''); $('batgrid').querySelectorAll('canvas').forEach((e, i) => batPicture(e.getContext('2d'), i)); }
 function batPicture(c, i) {

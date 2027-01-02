@@ -57,7 +57,7 @@ function bail() {
   note('Bailed', '#ffb59a'); sfx('hit', .8); rumble(320, .8, .8); for (let i = 0; i < 8; i++) spark(k.x, k.y + .2, k.z, 0, 0, 0xfff2cf);
 }
 function openGlider() {
-  k.glide = 1; k.pitchIn = 0; k.trickBuf = 0; k.armed = false; endWheelie(); if (!quiet) TC.level(); sfx('glide'); rumble(160, .2, .5);
+  if (k.drift) endDrift(false); k.glide = 1; k.pitchIn = 0; k.trickBuf = 0; k.armed = false; endWheelie(); if (!quiet) TC.level(); sfx('glide'); rumble(160, .2, .5);
   if (k.tricks) payOff(true); k.trick = null; clearRun();
 }
 function closeGlider() { if (k.glide) { k.glide = 0; k.launch = null; k.slide = 0; sfx('fold'); } }
@@ -104,11 +104,16 @@ function stepOut() {
   if (k.outT >= P.outT) putBack();
 }
 
+/* A quick about-turn, for battles: the back swings round in a third of a second and you leave the way you came. */
+function quickTurn(way = 0, by = Math.PI) { if (k.about || k.aboutWait > frame || !k.grounded || k.out || k.down || k.spin || k.wob || k.pipe || k.glide || k.trick || Math.abs(k.speed) < 6 && !BT.on) return false; endDrift(false); endWheelie(); k.armed = false; const n = Math.max(8, Math.round(20 * by / Math.PI)); k.about = { n, d: (way > .15 ? -1 : way < -.15 ? 1 : k.turn > .1 ? -1 : 1) * by / n, v: Math.abs(k.speed) }; k.aboutWait = frame + 62; sfx('hit', .3); rumble(160, .3, .6); return true; }
+function stepAbout(inp) {
+  const a = k.about; k.yaw += a.d; k.speed *= .945; if (k.grounded && a.n % 2) for (const s of [-.5, .5]) puff(k.x - Math.sin(k.yaw) * .7 + Math.cos(k.yaw) * s, k.y + .15, k.z - Math.cos(k.yaw) * .7 - Math.sin(k.yaw) * s, 0xe8e2d6, 1.1); if (--a.n <= 0) { k.dir = k.yaw; k.slide = 0; k.turn = 0; k.speed = Math.max(k.speed, Math.min(48, a.v * .6)); k.about = null; } return { ...inp, stick: 0, accel: false, brake: false, drift: false, driftHit: false, cell: false };
+}
 function stepKart(inp) {
   if (k.out) { stepOut(); return; }
   if (k.guard) k.guard--;
   if (k.down) inp = coasting(); k.braking = !!inp.brake && !inp.accel && k.speed > -.5 && !k.glide;
-  const stick = k.oiled ? 0 : inp.stick;
+  if (k.about) inp = stepAbout(inp); const stick = k.oiled ? 0 : inp.stick;
   k.turn += (stick - k.turn) * P.steerResp; k.vis += (stick - k.vis) * .2;
   if (k.spin > 0) { k.spin--; inp = { ...inp, accel: false, drift: false, driftHit: false, cell: false, stick: k.oiled ? 0 : inp.stick }; k.speed *= k.spinKeep; if (!k.spin) { k.oiled = 0; k.spinKeep = .9; } }
 
@@ -185,7 +190,7 @@ function stepKart(inp) {
   }
   if (k.armed && !k.grounded && !k.want) k.want = wantDir;
   if (!inp.drift) { k.armed = false; endDrift(true); }
-  if (k.drift && (!fast || (k.air > 22) || k.spin)) { const keep = inp.drift && k.air > 22; const d = k.drift; endDrift(false); if (keep) { k.armed = true; k.want = d; } }
+  if (k.drift && (!fast || k.spin)) endDrift(false);      // in the air a held drift stays as it was: same slide, same charge, and it carries on where you land
 
   /* glider */
   if (k.glide && (inp.brake || k.spin)) { if (k.trick?.gl) { if (!k.trick.id) k.tricks--; k.trick = null; } closeGlider(); }
@@ -211,7 +216,7 @@ function stepKart(inp) {
     rate = P.steer * share * (k.hopping && k.want ? k.want * P.hopTurn : k.turn) * Math.sign(k.speed || 1) * (k.wheelie ? P.wheelieTurn : 1);
     if (k.grounded) { k.slide -= clamp(k.slide, -P.slideOut, P.slideOut); if (!k.slide) k.exit = 0; }
   }
-  if (!k.grounded && k.air > 20) rate *= .1;
+  if (!k.grounded && k.drift && k.air > 3) rate *= .06; else if (!k.grounded && k.air > 20) rate *= .1;
   if (k.grounded) rate *= R.turn;
   if (!k.grounded && (k.trick?.id || inp.trickA || inp.trickB)) rate *= .15;             // the stick is picking a trick, not steering
   if (!k.glide && !k.pipe) k.yaw -= rate * DEG;
@@ -259,7 +264,7 @@ function stepKart(inp) {
       let a = smooth(f.t / f.dur) * Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; from = f.side ? [0, 0, a * f.side] : [f.dir === 'up' ? a : -a, 0, 0]; k.pts = f.was.pts; k.list = f.was.list; k.tricks--;
     }
     k.trick = { id: (gl ? 'g' : '') + c.g + c.dir, name: tr.name, g: c.g, dir: c.dir, t: 0, dur, pts, from, gl }; k.cBuf = 0; k.trickBuf = 0; if (!k.began++ && !gl) k.vy += P.trickLift; endWheelie();
-    if (inp.drift) { k.armed = true; k.want = 0; } endDrift(false); sfx('trick', c.g === 'AB' ? 3 : k.began); rumble(120, .2, .6); note(tr.name, ['#fff8e8', '#9fe0f5', '#ff9fc4'][['A', 'B', 'AB'].indexOf(c.g)]);
+    if (inp.drift) { k.armed = true; k.want = k.drift; } endDrift(false); sfx('trick', c.g === 'AB' ? 3 : k.began); rumble(120, .2, .6); note(tr.name, ['#fff8e8', '#9fe0f5', '#ff9fc4'][['A', 'B', 'AB'].indexOf(c.g)]);
     }
   }
   if (k.glide && k.open > .7 && !k.trick && k.trickBuf) {      // a flick or tap under the wing takes the wing with it
@@ -345,7 +350,7 @@ function stepKart(inp) {
     if (k.y <= g.h) land(g, inp, fast);
   }
   if (k.grounded && g.surf === 'shallow' && k.surf !== 'shallow' && k.speed > 30) { splash(16, 1); sfx('splash'); }
-  if (k.grounded) { k.surf = g.surf; k.feat = g.feat; if (g.feat && (g.feat.type === 'pad' || g.feat.boost) && k.boost.pad < P.padT - 8) boost('pad', P.padT); }
+  if (k.grounded) { k.surf = g.surf; k.feat = g.feat; if (g.feat && (g.feat.type === 'pad' || g.feat.boost) && k.boost.pad < P.padT - 8) { boost('pad', P.padT); if (k.chain && !(frame - k.padAt < 50)) link('pad', 60, 'Boost panel'); k.padAt = frame; } }
   k.s = g.s; k.l = g.l;
   if (k.grounded && g.zone && !k.guard) {
     if (g.zone.type === 'oil' && !k.spin) {                // spun by oil: the kart keeps sliding the way it was going

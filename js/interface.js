@@ -111,11 +111,11 @@ function chargeNow() {
 }
 function drawHud() {
   stepMap(); if (splitOn()) return;
-  drawClock(); drawSpot(); drawDelta(); drawCombo(); drawBatHud();
+  drawClock(); drawSpot(); drawDelta(); drawCombo(); drawBatHud(); drawHeld();
   if (touchOn) airButtons(!k.grounded && canTrick() && !!(k.launch || !k.hopping));
   const { t, st, high, b, one, fill, col } = chargeNow();
   drawDial(fill, col, one || t === 3 ? '' : t === 2 ? '#ff5a1f' : t === 1 ? '#19d3e6' : '', b ? Math.min(1, b / k.boostMax) : 0, k.glide ? `Height ${high.toFixed(1)} m` : k.boost.nitro > 0 ? 'Nitrous' : k.wheelie ? 'Wheelie' : st ? (st >= 75 ? 'Release brake now' : 'Hold it') : t === 3 ? 'Mega boost ready' : t === 2 ? 'Super boost ready' : t === 1 ? 'Boost ready' : k.drift ? 'Drifting' : '', ++dialN % 60 === 0);
-  { const t = mode === 'race' && (RACE.phase === 'run' || RACE.phase === 'roam') && canKick() ? kickable() : null, e = $('kickhint'); const hb = holdsBomb(); if (touchOn) { kickButton(hb || !!t || k.act?.id[0] === 'K' && k.grounded); const w = hb ? 'Throw' : 'Kick'; if ($('tkick').textContent !== w) $('tkick').textContent = w; } const say = hb ? '' : t && !touchOn ? `${padObj ? btnNames('kick') : KN.kick}  Kick ${nameOf(t.q)}` : ''; if (e.textContent !== say) e.textContent = say; }
+  { const t = mode === 'race' && (RACE.phase === 'run' || RACE.phase === 'roam') && canKick() ? kickable() : null, e = $('kickhint'); const hb = holdsBomb(); if (touchOn) { turnKey(); revKey(); kickButton(hb || !!t || k.act?.id[0] === 'K' && k.grounded); const w = hb ? 'Throw' : 'Kick'; if ($('tkick').textContent !== w) $('tkick').textContent = w; } const say = hb ? '' : t && !touchOn ? `${padObj ? btnNames('kick') : KN.kick}  Kick ${nameOf(t.q)}` : ''; if (e.textContent !== say) e.textContent = say; }
   $('fade').style.opacity = k.down && !k.out ? clamp((k.down.t - KICK.off + 14) / 12, 0, 1) : k.out ? clamp((k.outT - P.outT + 14) / 12, 0, 1) : clamp((k.guard - 38) / 12, 0, 1) * (k.oiled || k.spin ? 0 : 1);
   $('note').style.opacity = Math.min(1, noteT / 12);
   $('tstate').textContent = k.down ? 'Kicked off' : k.out ? ({ pit: 'Falling', water: 'Sinking', lava: 'Burning' })[k.out] : k.spin ? 'Spinning' : k.glide ? 'Gliding' : k.trick ? k.trick.name || ({ up: 'Front flip', down: 'Back flip', left: 'Roll left', right: 'Roll right' })[k.trick.dir] : k.drift ? (k.drift > 0 ? 'Drifting right' : 'Drifting left') : k.hopping ? 'Hop' : k.wheelie ? 'Wheelie' : k.grounded ? (k.exit ? 'Drift exit' : 'Driving') : 'Airborne';

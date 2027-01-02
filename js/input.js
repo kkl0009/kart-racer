@@ -16,7 +16,7 @@ function readable(p) {
   if (raw) { const none = { pressed: false, value: 0 }, h = (wide ? p.axes[9] : 9) * 3.5 + 3.5, d = Math.round(h), on = d >= 0 && d < 8 && Math.abs(h - d) < .15, hat = l => on && l.includes(d) ? { pressed: true, value: 1 } : none; buttons = [...buttons.slice(0, 12), hat([7, 0, 1]), hat([3, 4, 5]), hat([5, 6, 7]), hat([1, 2, 3]), buttons[12] || none]; }
   return { id: p.id, index: p.index, connected: p.connected, mapping: 'standard', buttons, axes: ax, vibrationActuator: p.vibrationActuator };
 }
-const ACTIONS = { accel: ['Accelerate', [0]], brake: ['Brake, reverse', [6]], drift: ['Hop and drift', [7]], cell: ['Nitrous (hold)', [4]], look: ['Look behind', [2]], kick: ['Kick a racer beside you', [1]], trickA: ['Trick button 1 (in the air)', [2]], trickB: ['Trick button 2 (in the air)', [3]] };
+const ACTIONS = { accel: ['Accelerate', [0]], brake: ['Brake, reverse', [6]], drift: ['Hop and drift', [7]], cell: ['Nitrous (hold)', [4]], look: ['Look behind', [2]], kick: ['Kick a racer, or throw a bomb', [1]], trickA: ['Trick button 1 (in the air)', [2]], trickB: ['Trick button 2 (in the air), or quick turn (on the ground, in a battle)', [3]] };
 const AIR = ['trickA', 'trickB'], GROUND = ['look'];      // these pairs may share a button, since they never apply together
 const defMap = () => Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, [...v[1]]]));
 let map = { ...defMap(), ...load('skidloop.map2', {}) };
@@ -54,7 +54,7 @@ function readInput() {
     if (TC.steer) { inp.stick = TC.steer.v; inp.pitch = inp.aimY = TC.steer.p || 0; }
     inp.trickA ||= TC.held('t1') || TC.held('t3'); inp.trickB ||= TC.held('t2') || TC.held('t3');
     inp.brake ||= TC.held('brake'); inp.drift ||= TC.held('drift'); inp.cell ||= TC.held('cell'); inp.kick ||= TC.held('kick');
-    inp.accel ||= mode === 'count' ? TC.held('drift') || TC.held('gas') : TC.held('gas') || (autoGas && !inp.brake);   // in the countdown, hold Drift to rev
+    inp.accel ||= mode === 'count' || mode === 'race' && holdLeft(me) > 0 ? TC.held('drift') || TC.held('gas') : TC.held('gas') || (autoGas && !inp.brake);   // in the countdown, hold Drift to rev
   }
   if (edge(12)) inp.trick = 'up'; if (edge(13)) inp.trick = 'down'; if (edge(14)) inp.trick = 'left'; if (edge(15)) inp.trick = 'right';
   inp.aim = b[12] || down.has('KeyI') ? 'up' : b[13] || down.has('KeyK') ? 'down' : b[14] || down.has('KeyJ') ? 'left' : b[15] || down.has('KeyL') ? 'right' : null;      // held: aiming a trick rather than asking for a flip
@@ -111,10 +111,13 @@ const TC = {
   },
 };
 function setTouch(v) { if (touchOn === v) return; touchOn = v; document.body.classList.toggle('touch', v); TC.clear(); drawTouch(); drawKeys(); }
-function drawTouch() { $('touch').hidden = !touchOn || (mode !== 'race' && mode !== 'count'); $('tgas').hidden = autoGas; $('tdrift').textContent = mode === 'count' ? 'Rev' : 'Drift'; airButtons(false); }
+function drawTouch() { $('touch').hidden = !touchOn || (mode !== 'race' && mode !== 'count'); $('tgas').hidden = autoGas; airButtons(false); revKey(); }
+function revKey() { const t = mode === 'count' || holdLeft(me) > 0 ? 'Rev' : 'Drift', e = $('tdrift'); if (e.textContent !== t) e.textContent = t; }
 /* in the air, Brake and Boost turn into the trick buttons */
 let airUi = null;
-function airButtons(on) { if (on === airUi) return; airUi = on; if (on && Math.abs(TC.steer?.p || 0) < .5) TC.level(); const a = $('tcell'), b = $('tbrake'); a.dataset.t = on ? 't1' : 'cell'; a.textContent = on ? 'Trick 1' : 'Nitro'; b.dataset.t = on ? 't2' : 'brake'; b.textContent = on ? 'Trick 2' : 'Brake'; $('tboth').hidden = !on; $('tlook').hidden = on; }
+function airButtons(on) { if (on === airUi) return; airUi = on; if (on && Math.abs(TC.steer?.p || 0) < .5) TC.level(); const a = $('tcell'), b = $('tbrake'); a.dataset.t = on ? 't1' : 'cell'; a.textContent = on ? 'Trick 1' : 'Nitro'; b.dataset.t = on ? 't2' : 'brake'; b.textContent = on ? 'Trick 2' : 'Brake'; $('tlook').hidden = on; turnKey(); }
+/* in a battle the third trick button turns you round while you are on the ground */
+function turnKey() { const e = $('tboth'), turn = !airUi && BT.on, t = turn ? 'Turn' : '1 + 2'; e.hidden = !airUi && !turn; if (e.textContent !== t) { e.textContent = t; e.dataset.t = turn ? 't2' : 't3'; } e.classList.toggle('turn', turn); }
 function kickButton(on) { const e = $('tkick'); if (e.hidden === on) e.hidden = !on; }
 {
   const el = $('touch');

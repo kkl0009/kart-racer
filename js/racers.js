@@ -121,7 +121,7 @@ class Racer {
   clear(d) { const g = ground(k.x + Math.sin(k.dir) * d, k.z + Math.cos(k.dir) * d); return !g.pit && !g.zone && Math.abs(g.l) < HALF; }
   /* ---- one step ---- */
   step(waiting) {
-    if (BT.on && mode === 'race') { if (this.k.gone) return; waiting ||= batHold(this.k); }
+    if (BT.on && mode === 'race') { if (this.k.gone) return; if (batHold(this.k)) { waiting = true; this.k.held1 = true; this.k.about = null; this.k.drift = 0; } else if (this.k.held1) { this.k.held1 = false; this.drive(() => boost('pad', this.rev || 30)); } }
     this.drive(() => {
       const gap = RACE.free || RACE.bat && RACE.bat !== 'bomb' ? 0 : this.prog - pace; P.topSpeed = this.top * this.c.skill * (BT.on && BT.kind !== 'bomb' ? (isIt(slotOf(this.k)) ? 1.04 : this.scared ? .95 : .74) : 1) * clamp(1 - gap * .0005, .93, 1.045);      // the field stays loosely together
       if (waiting) { stepKart(IDLE); k.speed = 0; k.revving = this.rev && count < 175 - this.rev * 1.2 ? Math.min(99, 175 - count) : 0; }
@@ -173,7 +173,7 @@ function stepRacers() {
   myProg += ahead(k.s - myWas); myWas = k.s; RACE.stamp = t0 - acc; stepRivals(); pace = peoplesPace();
   const waiting = mode === 'count'; for (const r of racers) r.step(waiting); if (!waiting && !TRIAL.on) jostle();
 }
-function goRacers() { for (const r of racers) if (r.mate) r.go(); else if (!r.k.far) r.drive(() => { k.revving = 0; if (r.rev) boost('pad', r.rev); else { k.spin = 40; k.burn = 60; } }); }      // one now and then smokes the start
+function goRacers() { for (const r of racers) if (r.mate) r.go(); else if (!r.k.far) r.drive(() => { k.revving = 0; if (BT.on && isIt(slotOf(r.k))) return; if (r.rev) boost('pad', r.rev); else { k.spin = 40; k.burn = 60; } }); }      // one now and then smokes the start
 let knocked = 0;
 const massOf = q => VEHICLES[q === me ? vid : q.v || racers.find(r => r.k === q)?.v]?.mass || 1;
 function jostle() {                                         // nobody drives through anybody: the heavier one gives less ground. People on other pages are moved by their own page, which sees the same knock

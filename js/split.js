@@ -46,19 +46,19 @@ class Mate extends Racer {
   }
   take() { const i = { ...IDLE, ...this.held, ...this.hits, trick: this.flick }; this.hits = {}; this.flick = null; return i; }
   step(waiting) {
-    if (BT.on && mode === 'race') { if (this.k.gone) { const q = this.take(); if (q.trick === 'left' || q.trick === 'right' || q.driftHit) specTurn(this, q.trick === 'left' ? -1 : 1); return; } waiting ||= batHold(this.k); }
-    let inp = this.take(); if (mode === 'pause') inp = { ...IDLE }; this.drive(() => {
+    if (BT.on && mode === 'race') { if (this.k.gone) { const q = this.take(); if (q.trick === 'left' || q.trick === 'right' || q.driftHit) specTurn(this, q.trick === 'left' ? -1 : 1); return; } }
+    let inp = this.take(); if (BT.on && mode === 'race') this.drive(() => { if (batHold(k)) inp = holdOn(inp); else letGo(); if (inp.trickBHit && !canTrick()) quickTurn(inp.stick); }); if (mode === 'pause') inp = { ...IDLE }; this.drive(() => {
       P.topSpeed = this.top; if (this.say0.n) this.say0.n--; const done = this.run && this.run.fin !== null && RACE.on;
       if (waiting) { this.revs = inp.accel ? this.revs + 1 : 0; stepActs({ ...inp, trick: null }); stepKart(IDLE); k.speed = 0; k.revving = this.revs; }
       else {
-        k.revving = 0; if (k.goT) k.goT--; if (done) { const q = this.think(); for (const n of ['camX', 'camY', 'camReset', 'look']) q[n] = inp[n]; inp = q; } else if (inp.recoverHit) { const n = k.nos; resetKart(k.s, 0); k.nos = n; snapCam(); }
+        if (!k.held1) k.revving = 0; if (k.goT) k.goT--; if (done) { const q = this.think(); for (const n of ['camX', 'camY', 'camReset', 'look']) q[n] = inp[n]; inp = q; } else if (inp.recoverHit) { const n = k.nos; resetKart(k.s, 0); k.nos = n; snapCam(); }
         stepActs(inp); if (inp.kickHit) actB(inp); stepKick(); stepKart(inp); stepCheer(); if (!quiet) stepNitro(); statStep();
       }
       if (!Number.isFinite(k.x + k.y + k.z + k.speed + k.dir + k.turn)) { resetKart(this.was, 0); this.holding = 0; snapCam(); }
       this.prog += ahead(k.s - this.was); this.was = k.s; this.state(); if (!quiet) { this.fx(); stepCam(inp); }
     });
   }
-  go() { this.drive(() => { k.revving = 0; k.goT = 45; const r = startResult(this.revs); if (r === 'burn') { k.spin = 55; k.burn = 70; note('Too early', '#ffb59a'); } else if (r) { boost('pad', r); note(r === 70 ? 'Perfect start' : 'Start boost', '#ffd23f'); } }); }
+  go() { if (BT.on && isIt(slotOf(this.k))) return; this.drive(() => { k.revving = 0; k.goT = 45; const r = startResult(this.revs); if (r === 'burn') { k.spin = 55; k.burn = 70; note('Too early', '#ffb59a'); } else if (r) { boost('pad', r); note(r === 70 ? 'Perfect start' : 'Start boost', '#ffd23f'); } }); }
   crossed() { this.drive(() => { if (this.run.fin !== null) { note('Finish', '#d6ff2b'); sfx('finish'); rumble(300, .5, .5); k.safe2 = 1e9; this.lane = this.pick = clamp(k.l, -8, 8); this.holding = 0; } else { note(this.run.n === RACE.laps - 1 ? 'Final lap' : 'Lap ' + (this.run.n + 1), '#ffd23f'); sfx('tier', this.run.n === RACE.laps - 1 ? 3 : 1); } }); }
   show(v, c, now, dt) { this.view = v; super.show(v, c, now, dt); }
   /* point their camera, from the same rules as yours */
@@ -98,6 +98,7 @@ function viewDials(c, x, y, w, h, i, r, board, side) {   // side: -1 left column
   /* speed, nitrous and the drift charge */
   const v = Math.round(Math.abs(k.speed) * MPH), q = chargeNow(), X = side < 0 ? x + 45 * u : x + w - 5 * u, Y = y + h - 9 * u, bw = 40 * u, bar = (yy, f, col, th) => { c.strokeStyle = INK; c.lineWidth = th + 3 * u; c.beginPath(); c.moveTo(X - bw, yy); c.lineTo(X, yy); c.stroke(); c.strokeStyle = '#ffffff30'; c.lineWidth = th; c.stroke(); if (f > .01) { c.strokeStyle = col; c.beginPath(); c.moveTo(X - bw, yy); c.lineTo(X - bw + bw * Math.min(1, f), yy); c.stroke(); } };
   inked(c, 'mph', X, Y - 12 * u, 5.5 * u, BONE, MARK, 'right'); inked(c, v, X - 13 * u, Y - 14 * u, 15 * u, q.boost > 0 ? SPRAY.pink : k.boost.nitro > 0 ? '#58c8ff' : SPRAY.acid, FAT, 'right'); bar(Y, k.nos / 100, slot >= 0 && isIt(slot) ? (frame % 10 < 5 ? '#ff3b1a' : '#ff8a1a') : k.boost.nitro > 0 ? '#7ff0ff' : '#2f8bff', 3.6 * u); if (q.fill > .01 || q.boost > 0) bar(Y + 6 * u, q.boost > 0 ? q.boost : q.fill, q.boost > 0 ? SPRAY.pink : q.col, 2.2 * u);
+  if (slot >= 0) { const n = holdLeft(k); if (n > 0) { if (n <= 180) inked(c, Math.ceil(n / 60), x + w / 2, y + h * .36, 30 * u, SPRAY.acid, FAT, 'center'); inked(c, BT.kind === 'infect' ? 'You are infected' : 'You are It', x + w / 2, y + h - 34 * u, 8 * u, '#ff5a3a', MARK, 'center', w * .9); inked(c, 'Aim with the stick, gas just after 2 for a boost', x + w / 2, y + h - 25 * u, 5.6 * u, BONE, MARK, 'center', w * .9); } }
   /* notes */
   const s = r ? r.say0 : { t: noteSay[0], c: noteSay[1], n: noteT }, kq = !holdsBomb() && !fin && (RACE.phase === 'run' || RACE.phase === 'roam') && mode === 'race' && canKick() ? kickable() : null; if (s.n > 0 && s.t) { c.globalAlpha = Math.min(1, s.n / 12); inked(c, s.t, x + w / 2, y + 24 * u, 11 * u, s.c || BONE, MARK, 'center', w * .9); c.globalAlpha = 1; } else if (kq) inked(c, (r || padObj ? btnNames('kick', r ? r.pad : padObj) : KN.kick) + '  Kick ' + nameOf(kq.q), x + w / 2, y + h - 27 * u, 6.5 * u, SPRAY.acid, MARK, 'center', w * .6); if (mode === 'race' && (k.chain || k.wonT)) paintCombo(c, x + w / 2 + (side < 0 ? 17 : side > 0 ? -24 : 0) * u, y + h - 1 * u, u * .82);
   if (r && !seatPads()[r.c.seat]) inked(c, 'Turn on a controller', x + w / 2, y + h * .5, 8 * u, SPRAY.yellow, MARK, 'center', w * .9); else if (fin !== null && fin !== undefined && RACE.wait2) inked(c, RACE.wait2, x + w / 2, y + h * .42, 7 * u, '#ffc21a', MARK, 'center', w * .9);

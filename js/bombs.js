@@ -4,7 +4,8 @@
    Boxes stand in rows across the track and out on the dirt. Drive
    through one for a bomb, three at most. The kick button throws: ahead by
    itself, further with the stick pushed up, and dropped behind you with
-   the stick pulled back or while you look behind.
+   the stick pulled back or while you look behind. A hit takes a star off
+   whoever it caught and gives one to whoever threw it. Three stars win.
    Every page flies every bomb with the same sums. Only the referee's page
    says when one goes off and whom it caught (battle.js).
    ================================================================ */
@@ -31,8 +32,8 @@ const bombPool = [], bombMesh = i => bombPool[i] ||= (o => { scene.add(o); retur
 let bombN = 0;
 const holdsBomb = () => BT.on && BT.kind === 'bomb' && BT.ph === 1 && mode === 'race' && !k.down && !k.out && !k.gone && BT.bombs[slotOf(k)] > 0;
 function throwBomb(way = 0, off = 0) {                       // way: 1 far, 0 ahead, -1 behind
-  const i = slotOf(k); if (!holdsBomb() || frame < (k.threw || 0)) return false; k.threw = frame + 22; BT.bombs[i]--; const a = k.yaw + (way < 0 ? Math.PI : 0) + off, v = k.speed * .01, push = [.3, .5, .1][way < 0 ? 2 : way], up = [.13, .175, .06][way < 0 ? 2 : way], x = k.x + Math.sin(a) * 1.5, z = k.z + Math.cos(a) * 1.5, q = [x, k.y + 1.15, z, Math.sin(k.dir) * v * (way < 0 ? .25 : 1) + Math.sin(a) * push, up + clamp(k.grounded ? 0 : k.vy * .006, -.05, .05), Math.cos(k.dir) * v * (way < 0 ? .25 : 1) + Math.cos(a) * push], id = i * 1000 + bombN++ % 1000;
-  heard(k, (vol, pan) => hitShot('swing', .9 * vol, .8, 0, pan)); if (!quiet) rumble(90, .3, .5); startAct('K:' + (way < 0 ? 'left' : 'right'), KICK.dur); k.landed = true; if (boss()) batEv(1, id, i, ...q.map(r3)); else { spawnBomb(id, i, ...q); claim(1, id, ...q); } return true;
+  const i = slotOf(k); if (!holdsBomb() || frame < (k.threw || 0)) return false; k.threw = frame + 22; BT.bombs[i]--; const a = k.yaw + (way < 0 ? Math.PI : 0) + off, v = k.speed * .01, push = [.3, .5, .1][way < 0 ? 2 : way], up = [.13, .175, .06][way < 0 ? 2 : way], x = k.x + Math.sin(a) * .9 - Math.cos(k.yaw) * .3, z = k.z + Math.cos(a) * .9 + Math.sin(k.yaw) * .3, q = [x, k.y + 1.6, z, Math.sin(k.dir) * v * (way < 0 ? .25 : 1) + Math.sin(a) * push, up + clamp(k.grounded ? 0 : k.vy * .006, -.05, .05), Math.cos(k.dir) * v * (way < 0 ? .25 : 1) + Math.cos(a) * push], id = i * 1000 + bombN++ % 1000;
+  heard(k, (vol, pan) => hitShot('swing', .9 * vol, .8, 0, pan)); if (!quiet) rumble(90, .3, .5); startAct(way < 0 ? 'B:b' : 'B:f', 24); k.cheer = null; if (boss()) batEv(1, id, i, ...q.map(r3)); else { spawnBomb(id, i, ...q); claim(1, id, ...q); } return true;
 }
 const actB = inp => { if (holdsBomb()) throwBomb(inp.look || inp.pitch > .5 || inp.brake ? -1 : inp.pitch < -.5 ? 1 : 0); else kick(inp.stick < -.3 ? 'left' : 'right'); };
 function spawnBomb(id, by, x, y, z, vx, vy, vz) { if (BOMBS.some(b => b.id === id) || BOMBS.length > 40 || !BT.L[by]) return; BOMBS.push({ id, by, x, y, z, px: x, py: y, pz: z, vx, vy, vz, t: 0, a: 0 }); }
@@ -48,8 +49,8 @@ function stepBombs() {
   }
 }
 function goOff(b) {                                         // the referee counts
-  let m = 0, n = 0; if (BT.ph === 1) for (const i of alive()) { const q = BT.L[i].q(); if (!q || q.gone || q.down || q.out || q.safe2 > 0 || Math.hypot(q.x - b.x, q.z - b.z) > BOMB.reach || Math.abs(q.y - b.y) > 3) continue; m |= 1 << i; if (i !== b.by) n++; if (q.far) q.safe2 = 340; if (BT.lives[i] <= 3 && --BT.lives[i] <= 0) { BT.lives[i] = 0; BT.out |= 1 << i; BT.when[i] = BT.t; } }
-  if (n && !(isOut(b.by) && !has(m, b.by))) { BT.stars[b.by] = Math.min(3, BT.stars[b.by] + n); BT.made[b.by] += n; } const top = Math.max(...BT.stars); if (top > 0 && !(BT.lead >= 0 && BT.stars[BT.lead] === top && !isOut(BT.lead))) BT.lead = batSlots(i => BT.stars[i] === top && !isOut(i))[0] ?? -1; batEv(3, b.id, r3(b.x), r3(b.y), r3(b.z), m, b.by);
+  let m = 0, n = 0; if (BT.ph === 1) for (const i of alive()) { const q = BT.L[i].q(); if (!q || q.gone || q.down || q.out || q.safe2 > 0 || Math.hypot(q.x - b.x, q.z - b.z) > BOMB.reach || Math.abs(q.y - b.y) > 3) continue; m |= 1 << i; if (i !== b.by) n++; if (q.far) q.safe2 = 340; BT.lives[i]++; BT.stars[i] = Math.max(0, BT.stars[i] - 1); }
+  if (n) { BT.stars[b.by] = Math.min(3, BT.stars[b.by] + 1); BT.made[b.by] += n; } const top = Math.max(...BT.stars); if (!top) BT.lead = -1; else if (!(BT.lead >= 0 && BT.stars[BT.lead] === top)) BT.lead = BT.stars[b.by] === top ? b.by : BT.stars.indexOf(top); batEv(3, b.id, r3(b.x), r3(b.y), r3(b.z), m, b.by);
 }
 function boomSeen(id, x, y, z, m, by) {
   const n = BOMBS.findIndex(b => b.id === id); if (n >= 0) BOMBS.splice(n, 1); boomFx(x, y, z);

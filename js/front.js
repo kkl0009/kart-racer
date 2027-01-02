@@ -35,7 +35,7 @@ const allReady = () => FRONT.ready.slice(0, seats).every(Boolean), frRoom = () =
 /* ---- moving between screens ---- */
 const STEPS = { cups: 'Pick a cup', tracks: 'Pick a track', riders: 'Pick your rider', options: 'Event options' };
 function frShow(at) {
-  const was = FRONT.at; FRONT.at = at; FRONT.since = performance.now(); FRONT.hot = null; document.querySelectorAll('#title .scr').forEach(e => { e.hidden = e.id !== 's-' + at; }); $('title').className = 'at-' + at;
+  endSample(); const was = FRONT.at; FRONT.at = at; FRONT.since = performance.now(); FRONT.hot = null; document.querySelectorAll('#title .scr').forEach(e => { e.hidden = e.id !== 's-' + at; }); $('title').className = 'at-' + at;
   if (at === 'riders' && was !== 'riders') { FRONT.row.fill(0); FRONT.key = ''; } if (at === 'settings') $('sysslot').append($('sysopts')), drawRemap();
   frDraw(); navTo(null); navBox = null; const s = $('s-' + at); s.scrollTop = 0; if (at !== 'riders' && (padObj || navUsed)) { const e = s.querySelector('[data-first]') || s.querySelector('button.go') || navList(s)[0]; if (e) navTo(e, s, true); } if (net.room) netSend(performance.now(), true);
 }
@@ -146,10 +146,10 @@ document.querySelectorAll('[data-ghosts]').forEach(b => { b.onclick = e => { con
 document.querySelectorAll('[data-ghostload]').forEach(b => { b.onclick = loadGhost; }); $('ghostfile').onchange = e => { const f = e.target.files[0]; if (f) readGhost(f); e.target.value = ''; }; drawGhosts();
 function drawLimit() { $('optlimits').innerHTML = FREE.map(n => `<button data-n="${n}" aria-pressed="${n === freeMin}">${n} min</button>`).join(''); $('highhead').textContent = `All-time high scores, ${freeMin} min`; drawBoard($('optscores'), 10, trackId() + '-' + freeMin); }
 function drawBatOpts() {
-  const b = BATTLES[FRONT.bat], on = (l, now, f) => l.map(n => `<button data-n="${n}" aria-pressed="${n === now}">${f(n)}</button>`).join(''); $('batsay').textContent = b.id === 'tag' ? 'Each round lasts 30 to 60 seconds, and only the last ten are shown. Over 9 riders, three start as It. Over 4, two do. Otherwise one.' : b.id === 'infect' ? 'One rider picked at random starts infected.' : 'Drive through the boxes for bombs, three at most. The kick button throws. Push the stick up to throw further, or pull it back to drop one behind you.';
-  $('bathead').textContent = b.id === 'infect' ? 'Time' : b.id === 'bomb' ? 'Lives' : 'Rounds'; const e = $('batopts'); e.hidden = b.id === 'tag'; e.className = b.id === 'infect' ? 'roads four' : 'roads two'; e.innerHTML = b.id === 'infect' ? on(BAT_MINS, batMin, n => n + ' min') : b.id === 'bomb' ? on([3, 0], batLives, n => n ? 'Three' : 'Endless') : '';
+  const b = BATTLES[FRONT.bat], on = (l, now, f) => l.map(n => `<button data-n="${n}" aria-pressed="${n === now}">${f(n)}</button>`).join(''); $('batsay').textContent = b.id === 'tag' ? 'Each round lasts 30 to 60 seconds, and only the last ten are shown. Over 9 riders, three start as It. Over 4, two do. Otherwise one.' : b.id === 'infect' ? 'One rider picked at random starts infected. Kick an infected rider off and they go back to the start line.' : 'Drive through the boxes for bombs, three at most. The kick button throws. Push the stick up to throw further, or pull it back to drop one behind you. Getting hit costs you a star.';
+  $('bathead').textContent = b.id === 'infect' ? 'Time' : 'How it works'; const e = $('batopts'); e.hidden = b.id !== 'infect'; e.className = 'roads four'; e.innerHTML = b.id === 'infect' ? on(BAT_MINS, batMin, n => n + ' min') : ''; $('batturn').textContent = `Quick turn: ${touchOn ? 'the Turn button' : padObj ? btnNames('trickB') + ', on the ground' : KN.trickB + ', on the ground'}.`;
 }
-$('batopts').onclick = e => { const b = e.target.closest('button'); if (!b) return; const n = +b.dataset.n; if (BATTLES[FRONT.bat].id === 'infect') { batMin = n; save('skidloop.batmin', n); } else { batLives = n; save('skidloop.batlives', n); } drawBatOpts(); }; $('spec').onclick = () => specTurn('me', 1);
+$('batopts').onclick = e => { const b = e.target.closest('button'); if (!b) return; batMin = +b.dataset.n; save('skidloop.batmin', batMin); drawBatOpts(); }; $('spec').onclick = () => specTurn('me', 1);
 $('optlimits').onclick = e => { const b = e.target.closest('button'); if (b) { freeMin = +b.dataset.n; save('skidloop.free', freeMin); drawLimit(); } };
 $('endgo').onclick = () => { if (net.room && !boss()) netLeave(); frLeave('main'); }; $('endstay').onclick = stayOn;
 /* the pause menu only offers what this mode lets you change */

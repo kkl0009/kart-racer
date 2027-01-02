@@ -86,8 +86,8 @@ function stepDown() {
 const surfDust = s => ({ grass: 0x9fb866, sand: 0xe6c68c, mud: 0x6b4527, snow: 0xffffff, ice: 0xe6f8ff, shallow: 0xd6f0f7, mat: 0xc9ab80 })[s] || 0xe0dacd;
 const coasting = () => ({ ...IDLE, stick: Math.sin(k.down.t * .07) * .12 + k.down.sd * -.05 });      // nobody is holding the bars
 function remount() {
-  const nos = k.nos, s = k.s, l = k.l, keep = k.npc;
-  { const l1 = clamp(l, -8, 8), p = place(s, l1), g = ground(p.x, p.z); resetKart(s, g.pit || g.zone || g.feat ? clearSpot(s) : l1); }
+  const nos = k.nos, s = k.s, l = k.l, keep = k.npc, i = BT.on && BT.kind !== 'bomb' ? slotOf(k) : -1, by = i >= 0 && k.down?.by ? slotOf(k.down.by) : -1;
+  if (i >= 0 && by >= 0 && isIt(i) && !isIt(by)) { resetKart(N - 16, (i % 3 - 1) * 5); k.pen = 185; note('Back to the start', '#ffb59a'); } else { const l1 = clamp(l, -8, 8), p = place(s, l1), g = ground(p.x, p.z); resetKart(s, g.pit || g.zone || g.feat ? clearSpot(s) : l1); }
   k.npc = keep; k.nos = nos; k.guard = 50; k.safe2 = KICK.safe; k.kickWait = 0; if (!quiet) snapCam(); for (let i = 0; i < 6; i++) puff(k.x + Math.random() - .5, k.y + .4, k.z + Math.random() - .5, 0xf2ece0, 1.1);
 }
 /* ---- drawing a rider who is not on anything ---- */

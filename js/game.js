@@ -46,6 +46,7 @@ function recover() {
   snapCam();
 }
 function setMode(m) {
+  if (m !== 'pause') endSample();
   if (m === 'pause') { resumeTo = mode; navAt = navBox = null; if (typeof FRONT !== 'undefined') $('syshome').append($('sysopts')); }
   if (mode === 'title' && m !== 'title') dropFront(); if (m === 'title') clearFx(); mode = m; if (m !== 'race' && m !== 'count') toggleStats(false); pauseParts(); if (typeof FRONT !== 'undefined') frSong(); $('title').hidden = m !== 'title'; $('pause').hidden = m !== 'pause'; $('hud').hidden = m === 'title' || m === 'show'; if (m === 'pause') { drawRaceMenu(); drawRules(); }
   if (m !== 'pause') { TRIAL.ending = false; $('ended').hidden = true; } $('big').style.visibility = m === 'pause' ? 'hidden' : ''; if (m === 'pause') drawRemap();
@@ -76,12 +77,12 @@ function tick(inp) {
     stepKart(IDLE); k.speed = 0; k.revving = rev; stepRacers();
     if (count <= 0) {
       setMode('race'); RACE.phase = TRIAL.on ? 'trial' : 'run'; RACE.t = 0; big.textContent = 'Go'; countSound(0); k.goT = 45; k.revving = 0; goRacers();
-      const r = startResult(rev); if (r === 'burn') { k.spin = 55; k.burn = 70; note('Too early', '#ffb59a'); } else if (r) { boost('pad', r); note(r === 70 ? 'Perfect start' : 'Start boost', '#ffd23f'); }
+      const r = BT.on && isIt(slotOf(me)) ? 0 : startResult(rev); if (r === 'burn') { k.spin = 55; k.burn = 70; note('Too early', '#ffb59a'); } else if (r) { boost('pad', r); note(r === 70 ? 'Perfect start' : 'Start boost', '#ffd23f'); }
     }
   } else {
     if (k.goT && !--k.goT) $('big').textContent = '';
     if (RACE.phase === 'done' || RACE.phase === 'wait') { const q = pilotInput(); for (const n of ['camX', 'camY', 'camReset', 'look']) q[n] = inp[n]; inp = q; }
-    if (RACE.bat && BT.on && RACE.phase === 'run') { if (k.gone) { specStep(inp); stepRacers(); raceStep(); stepFx(); if (noteT) noteT--; return; } if (batHold(k)) { k.revving = inp.accel ? 20 : 0; inp = { ...IDLE, camX: inp.camX, camY: inp.camY, camReset: inp.camReset, look: inp.look }; } }
+    if (RACE.bat && BT.on && RACE.phase === 'run') { if (k.gone) { specStep(inp); stepRacers(); raceStep(); stepFx(); if (noteT) noteT--; return; } if (batHold(k)) inp = holdOn(inp); else letGo(); if (inp.trickBHit && !canTrick()) quickTurn(inp.stick); }
     if (inp.recoverHit) recover();
     const on = k.surf; motor.gas = inp.accel ? 1 : 0; motor.brake = inp.brake && !inp.accel ? 1 : 0; if (k.down) motor.gas = motor.brake = 0; if (inp.kickHit) actB(inp); stepKick(); stepKart(inp); stepCheer(); stepNitro(); unbreak(); stepRacers(); raceStep(); lapT++;
     if (road === 'mixed' && k.surf !== on && k.grounded && !k.feat && ALL[k.surf] && k.surf !== shownSurf) { shownSurf = k.surf; if (!noteT) note(ALL[k.surf].name, '#fff8e8'); }
